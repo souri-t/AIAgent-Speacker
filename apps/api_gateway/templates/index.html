@@ -31,7 +31,7 @@
         border-radius: 16px;
         box-shadow: 0 10px 40px rgba(0,0,0,0.2);
         width: 100%;
-        max-width: 900px;
+        max-width: 1200px;
         height: 90vh;
         display: flex;
         flex-direction: column;
@@ -454,7 +454,7 @@
           <h2>AI Assistant</h2>
           <div class="session-info">
             <span>📝</span>
-            <span id="session-display">セッション: web</span>
+            <span id="session-display">会話: web</span>
             <button class="new-session-btn" onclick="createNewSession()">🔄 新規</button>
           </div>
         </div>
@@ -466,7 +466,7 @@
               <option value="agent">エージェント</option>
             </select>
           </div>
-          <a href="/sessions" class="nav-link">💬 セッション一覧</a>
+          <a href="/sessions" class="nav-link">💬 会話一覧</a>
           <a href="/tasks" class="nav-link">📋 タスク一覧</a>
         </div>
       </div>
@@ -501,9 +501,9 @@
       const sendBtn = document.getElementById('send');
       const mode = document.getElementById('mode');
       
-      // セッション管理
+      // 会話管理
       let currentSessionId = localStorage.getItem('currentSessionId') || 'web';
-      document.getElementById('session-display').textContent = `セッション: ${currentSessionId}`;
+      document.getElementById('session-display').textContent = `会話: ${currentSessionId}`;
       
       // ページ読み込み時に会話履歴を復元
       async function loadHistory() {
@@ -522,7 +522,7 @@
         }
       }
       
-      // 新規セッションを作成
+      // 新しい会話を作成
       function createNewSession() {
         const timestamp = Date.now();
         const random = Math.random().toString(36).substring(2, 8);
@@ -536,14 +536,6 @@
       input.addEventListener('input', function() {
         this.style.height = 'auto';
         this.style.height = Math.min(this.scrollHeight, 120) + 'px';
-      });
-
-      // Enterキーで送信（Shift+Enterで改行）
-      input.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          sendBtn.click();
-        }
       });
 
       /**

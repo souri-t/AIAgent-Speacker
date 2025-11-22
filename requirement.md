@@ -60,7 +60,7 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
     - セッション一覧 / メッセージ閲覧 / 検索
 
 #### 4.4.2 API ⇆ UI のやり取り（主要エンドポイント）
-- `/api/chat` (POST): テキスト入力 → 対話応答 (dialog-svc)
+- `/api/chat` (POST): テキスト入力 → 対話応答 (webui)
 - `/api/chat/stream` (SSE / WS): トークンストリーム表示
 - `/api/agent/task` (POST): エージェントタスク登録
 - `/api/agent/tasks` (GET): タスク一覧取得
@@ -94,7 +94,7 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
            |         +---------------------+----------------------+
            |         v                     v                      v
            |   +-----------+         +-----------+          +-----------+
-           |   | dialog-svc|  RPC    | agent-svc |   RPC    | audio-svc |
+           |   | webui|  RPC    | agent_service |   RPC    | audio_service |
            |   | (LLM chat)| <-----> | (LangChain| <------> | (STT/TTS) |
            |   +-----------+         |  agent)   |          +-----------+
            |         |               +-----------+                |
@@ -120,14 +120,14 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
 | サービス名        | 役割                             | 備考 |
 |-------------------|----------------------------------|------|
 | api-gateway       | Flask API / WebSocket / SSE     | モード切替・認証・ルーティング |
-| dialog-svc        | 対話モード用 LLM 呼び出し       | OpenRouter クライアントを内包 |
-| agent-svc         | LangChain Agent 実行            | Redis キュー経由で非同期処理 |
-| audio-svc         | STT(Vosk) + TTS(gTTS/Piper)     | オーディオI/Oとモデルを専用管理 |
+| webui        | 対話モード用 LLM 呼び出し       | OpenRouter クライアントを内包 |
+| agent_service         | LangChain Agent 実行            | Redis キュー経由で非同期処理 |
+| audio_service         | STT(Vosk) + TTS(gTTS/Piper)     | オーディオI/Oとモデルを専用管理 |
 | sandbox-svc       | コード実行サンドボックス        | 制限付き Python 実行環境 |
 | redis             | キャッシュ & キュー             | 永続化任意 |
 | sqlite (volumeみ) | SQLite DB ボリューム            | `api-gateway` などから参照 |
 
-最初の実装では `api-gateway`, `dialog-svc`, `agent-svc`, `redis` の 4 サービスから着手し、`audio-svc` と `sandbox-svc` は後続フェーズで追加する。
+最初の実装では `api-gateway`, `webui`, `agent_service`, `redis` の 4 サービスから着手し、`audio_service` と `sandbox-svc` は後続フェーズで追加する。
 
 ## 8. LangChain設計要素
 | 項目 | 対話モード | エージェントモード |
@@ -167,12 +167,12 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
 - OpenRouter ラッパ: APIキー, タイムアウト, 再試行ロジック。
 - セッションメモリ + SQLite `messages` テーブル自動マイグレーション。
 - Dockerfile(web) 最小化 (multi-stage: builder → slim)。
-- docker-compose で `api-gateway`, `dialog-svc`, `agent-svc`, `redis` 起動 (Apple Silicon 上)。
+- docker-compose で `api-gateway`, `webui`, `agent_service`, `redis` 起動 (Apple Silicon 上)。
 - 単体テスト: LLMモックでAPI応答確認。
 
 #### Phase 1 - 実装完了の内容 ✅
 - **インフラ・コンテナ構成**:
-    - `api-gateway`, `dialog-svc`, `agent-svc`, `redis` の基本コンテナを docker-compose で起動可能
+    - `api-gateway`, `webui`, `agent_service`, `redis` の基本コンテナを docker-compose で起動可能
     - マイクロサービス間の通信（HTTP REST）が動作
     - ボリュームマウント（./apps:/app, ./data:/data）でホットリロード対応
 - **api-gateway**:
@@ -183,12 +183,12 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
     - ✅ `GET /api/agent/task/<id>/stream`: タスク進捗SSEストリーム
     - ✅ `GET /api/history/session/<session_id>`: セッション履歴取得
     - ✅ `POST /api/audio/input`, `POST /api/audio/tts`: 音声API（プロキシ準備済み）
-- **dialog-svc**:
+- **webui**:
     - ✅ OpenAI互換API対応（LLM_API_KEY, LLM_API_URL, LLM_MODEL環境変数）
     - ✅ 会話履歴取得・LLM送信機能（session_id単位で最新20件）
     - ✅ エラーハンドリング（タイムアウト20秒、DNS設定）
     - ✅ エコーモック（APIキー未設定時のフォールバック）
-- **agent-svc**:
+- **agent_service**:
     - ✅ RQ Worker実装（Redis経由で非同期タスク処理）
     - ✅ タスクステータス管理（pending→running→done/failed）
     - ✅ 擬似ステップ実行（3ステップのシミュレーション）
@@ -241,8 +241,8 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
    - [ ] メトリクス収集（API呼び出し回数、エラー率）
 
 6. **テストカバレッジ拡充**:
-   - [ ] dialog-svcの会話履歴統合テスト
-   - [ ] agent-svcのタスク実行フローテスト
+   - [ ] webuiの会話履歴統合テスト
+   - [ ] agent_serviceのタスク実行フローテスト
    - [ ] E2Eテスト（UIからAPIまで）
    - [ ] エラーケーステスト
 
@@ -264,13 +264,69 @@ python3 -m pytest -q
 ```
 
 
-- ### Phase 2: エージェント基盤
-- キュー方式選定: Celery or RQ (初期は RQ の軽量さ検討)。
-- `agent-svc` コンテナ (RQ worker) を追加し、AgentExecutor の基盤を実装する。Agent タスク関数は RQ へ投入され、`agent-svc` が処理して DB にイベントを保存する。
-- `/api/agent/task` 登録 & 状態取得 API。
-- SSE / WebSocket による進捗ストリーム実装。
-- SQLite に `agent_tasks` / `agent_task_events` テーブル追加。
-- テスト: モックLLMでステップ遷移検証。
+### Phase 2: エージェント基盤 ✅ 実装完了
+
+#### 実装内容
+- ✅ **LangChain依存関係追加**:
+  - langchain==0.0.350
+  - langchain-openai==0.0.2
+  - langchain-community==0.0.10
+  - langchain-experimental==0.0.47
+  - duckduckgo-search==4.1.1
+
+- ✅ **LangChainツール実装**:
+  - **Web検索ツール** (`tools/web_search.py`): DuckDuckGo検索で最新情報を取得
+  - **ファイルI/Oツール** (`tools/file_tools.py`): テキストファイルの読み書き（セキュリティ制限付き）
+  - **Python REPLツール** (`tools/python_repl.py`): Pythonコード実行（オプション）
+
+- ✅ **AgentExecutor実装** (`tasks.py`):
+  - OpenAI互換APIを使用するChatOpenAI LLM
+  - create_openai_functions_agentでツール利用可能なエージェント作成
+  - AgentEventCallbackでステップイベントをリアルタイムDB記録
+  - 最大10イテレーションの自律実行
+  - エラーハンドリング・ステータス管理
+  - APIキー未設定時は擬似実行モード
+
+- ✅ **環境変数設定**:
+  - agent_serviceにLLM_API_KEY, LLM_API_URL, LLM_MODEL追加
+  - AGENT_WORK_DIR=/data/agent_workspace（ファイル操作の安全な領域）
+  - DNS設定追加（8.8.8.8, 8.8.4.4）
+
+#### 動作確認方法
+1. エージェントモードでタスクを作成:
+   ```
+   http://localhost:5080 にアクセス
+   モードを「エージェント」に切替
+   「今日の東京の天気を教えて」と入力
+   ```
+
+2. タスク詳細でステップを確認:
+   ```
+   http://localhost:5080/tasks でタスク一覧
+   タスクをクリックして詳細画面
+   → Web検索ツールを使用してリアルタイムで情報取得
+   → ステップごとのログが表示される
+   ```
+
+3. ファイル操作のテスト:
+   ```
+   「sample.txtというファイルにHello Worldと書き込んで」
+   → /data/agent_workspace/sample.txt に保存される
+   ```
+
+#### Phase 2の特徴
+- **実用的なツール**: Web検索でリアルタイム情報、ファイル操作で永続化
+- **セキュリティ**: ファイルI/OはAGENT_WORK_DIR内に制限
+- **可視性**: 各ステップがSSEでUIにストリーム表示
+- **拡張性**: 新しいツールを簡単に追加可能
+- **互換性**: OpenAI互換APIなので複数のLLMプロバイダに対応
+
+#### Phase 2の残タスク
+- [ ] より高度なツール追加（APIクライアント、データベース操作など）
+- [ ] サンドボックス環境の厳密化（Firejail、コンテナ分離）
+- [ ] エージェントメモリの永続化（タスク間で情報共有）
+- [ ] 定期実行タスク（celery beatなど）
+- [ ] より詳細なエラーハンドリングとリカバリー
 
 ### Phase 3: 音声 I/O
 - STT: Vosk モデル (軽量日本語モデル選定) をライブラリで実装。

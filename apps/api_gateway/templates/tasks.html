@@ -149,6 +149,11 @@
         color: #991b1b;
       }
       
+      .status-cancelled {
+        background: #e5e7eb;
+        color: #4b5563;
+      }
+      
       .task-prompt {
         color: #6b7280;
         font-size: 14px;
@@ -220,6 +225,56 @@
       .refresh-btn:hover {
         opacity: 0.9;
       }
+      
+      .task-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid #e5e7eb;
+      }
+      
+      .cancel-btn {
+        padding: 6px 12px;
+        background: #ef4444;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.3s;
+      }
+      
+      .cancel-btn:hover {
+        background: #dc2626;
+      }
+      
+      .cancel-btn:disabled {
+        background: #9ca3af;
+        cursor: not-allowed;
+      }
+      
+      .retry-btn {
+        padding: 6px 12px;
+        background: #3b82f6;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.3s;
+      }
+      
+      .retry-btn:hover {
+        background: #2563eb;
+      }
+      
+      .retry-btn:disabled {
+        background: #9ca3af;
+        cursor: not-allowed;
+      }
     </style>
   </head>
   <body>
@@ -239,6 +294,7 @@
         <button class="filter-btn" data-status="running">実行中</button>
         <button class="filter-btn" data-status="done">完了</button>
         <button class="filter-btn" data-status="failed">失敗</button>
+        <button class="filter-btn" data-status="cancelled">停止済み</button>
       </div>
       
       <div id="tasks-container"></div>
@@ -307,14 +363,76 @@
         
         // タスクカードのクリックイベント
         document.querySelectorAll('.task-card').forEach(card => {
-          card.addEventListener('click', () => {
+          card.addEventListener('click', (e) => {
+            // ボタンのクリックは除外
+            if (e.target.classList.contains('cancel-btn') || e.target.classList.contains('retry-btn')) {
+              return;
+            }
             const taskId = card.dataset.taskId;
             window.location.href = `/task/${taskId}`;
           });
         });
+        
+        // 停止ボタンのイベント
+        document.querySelectorAll('.cancel-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const taskId = btn.dataset.taskId;
+            if (confirm(`タスク #${taskId} を停止しますか？`)) {
+              await cancelTask(taskId);
+            }
+          });
+        });
+        
+        // 再開ボタンのイベント
+        document.querySelectorAll('.retry-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const taskId = btn.dataset.taskId;
+            if (confirm(`タスク #${taskId} を再開しますか？`)) {
+              await retryTask(taskId);
+            }
+          });
+        });
+      }
+      
+      async function cancelTask(taskId) {
+        try {
+          const res = await fetch(`/api/agent/task/${taskId}/cancel`, {
+            method: 'POST'
+          });
+          if (res.ok) {
+            // タスク一覧を再読み込み
+            await loadTasks();
+          } else {
+            const data = await res.json();
+            alert('停止に失敗しました: ' + (data.error || '不明なエラー'));
+          }
+        } catch (error) {
+          alert('停止に失敗しました: ' + error.message);
+        }
+      }
+      
+      async function retryTask(taskId) {
+        try {
+          const res = await fetch(`/api/agent/task/${taskId}/retry`, {
+            method: 'POST'
+          });
+          if (res.ok) {
+            // タスク一覧を再読み込み
+            await loadTasks();
+          } else {
+            const data = await res.json();
+            alert('再開に失敗しました: ' + (data.error || '不明なエラー'));
+          }
+        } catch (error) {
+          alert('再開に失敗しました: ' + error.message);
+        }
       }
       
       function createTaskCard(task) {
+        const canCancel = task.status === 'pending' || task.status === 'running';
+        const canRetry = task.status === 'failed' || task.status === 'cancelled';
         return `
           <div class="task-card" data-task-id="${task.id}">
             <div class="task-header">
@@ -322,7 +440,17 @@
               <div class="task-status status-${task.status}">${getStatusText(task.status)}</div>
             </div>
             <div class="task-prompt">${escapeHtml(task.prompt || '(プロンプトなし)')}</div>
-            <div class="task-time">セッション: ${task.session_id}</div>
+            <div class="task-time">会話: ${task.session_id}</div>
+            ${canCancel ? `
+              <div class="task-actions">
+                <button class="cancel-btn" data-task-id="${task.id}">⏹ 停止</button>
+              </div>
+            ` : ''}
+            ${canRetry ? `
+              <div class="task-actions">
+                <button class="retry-btn" data-task-id="${task.id}">🔄 再開</button>
+              </div>
+            ` : ''}
           </div>
         `;
       }
@@ -332,7 +460,8 @@
           'pending': '待機中',
           'running': '実行中',
           'done': '完了',
-          'failed': '失敗'
+          'failed': '失敗',
+          'cancelled': '停止済み'
         };
         return statusMap[status] || status;
       }

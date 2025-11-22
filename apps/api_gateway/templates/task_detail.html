@@ -107,6 +107,11 @@
         color: #991b1b;
       }
       
+      .status-cancelled {
+        background: #e5e7eb;
+        color: #4b5563;
+      }
+      
       .card {
         background: white;
         border-radius: 12px;
@@ -237,6 +242,51 @@
         0%, 100% { opacity: 1; }
         50% { opacity: 0.5; }
       }
+      
+      .task-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 16px;
+      }
+      
+      .cancel-btn,
+      .retry-btn {
+        padding: 8px 16px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+      
+      .cancel-btn {
+        background: #ef4444;
+        color: white;
+      }
+      
+      .cancel-btn:hover:not(:disabled) {
+        background: #dc2626;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(239, 68, 68, 0.3);
+      }
+      
+      .retry-btn {
+        background: #3b82f6;
+        color: white;
+      }
+      
+      .retry-btn:hover:not(:disabled) {
+        background: #2563eb;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+      }
+      
+      .cancel-btn:disabled,
+      .retry-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
     </style>
   </head>
   <body>
@@ -247,6 +297,7 @@
           <a href="/tasks">← タスク一覧に戻る</a>
         </div>
         <div class="task-meta" id="task-meta"></div>
+        <div class="task-actions" id="task-actions"></div>
       </div>
       
       <div class="card">
@@ -300,7 +351,7 @@
               <div><span class="task-status ${statusClass}">${statusText}</span></div>
             </div>
             <div class="meta-item">
-              <div class="meta-label">セッションID</div>
+              <div class="meta-label">会話ID</div>
               <div class="meta-value">${task.session_id}</div>
             </div>
             <div class="meta-item">
@@ -308,6 +359,9 @@
               <div class="meta-value">#${task.id}</div>
             </div>
           `;
+          
+          // ボタンの表示
+          updateTaskActions(task);
           
           if (task.result) {
             document.getElementById('result-card').style.display = 'block';
@@ -338,18 +392,18 @@
         eventSource = new EventSource(`/api/agent/task/${taskId}/stream`);
         
         eventSource.addEventListener('step', (e) => {
-          addEvent({ event_type: 'step', detail: e.data });
+          addEvent({ type: 'step', detail: e.data });
         });
         
         eventSource.addEventListener('done', (e) => {
-          addEvent({ event_type: 'done', detail: e.data });
+          addEvent({ type: 'done', detail: e.data });
           stopEventStream();
           // タスク詳細を再読み込み（結果表示のため）
           setTimeout(loadTaskDetail, 500);
         });
         
         eventSource.addEventListener('error', (e) => {
-          addEvent({ event_type: 'error', detail: e.data });
+          addEvent({ type: 'error', detail: e.data });
           stopEventStream();
         });
         
@@ -380,12 +434,13 @@
         }
         
         container.innerHTML = events.map((event, index) => {
-          const icon = getEventIcon(event.event_type);
+          const icon = getEventIcon(event.type);
+          const typeText = getEventTypeText(event.type);
           return `
-            <div class="event-item event-${event.event_type}">
+            <div class="event-item event-${event.type}">
               <div class="event-icon">${icon}</div>
               <div class="event-content">
-                <div class="event-type">${event.event_type}</div>
+                <div class="event-type">${typeText}</div>
                 <div class="event-detail">${escapeHtml(event.detail)}</div>
               </div>
             </div>
@@ -397,7 +452,8 @@
         const iconMap = {
           'step': '⚙️',
           'done': '✅',
-          'error': '❌'
+          'error': '❌',
+          'cancelled': '⏹️'
         };
         return iconMap[eventType] || '📝';
       }
@@ -407,15 +463,84 @@
           'pending': '待機中',
           'running': '実行中',
           'done': '完了',
-          'failed': '失敗'
+          'failed': '失敗',
+          'cancelled': '停止済み'
         };
         return statusMap[status] || status;
+      }
+      
+      function getEventTypeText(eventType) {
+        const typeMap = {
+          'step': 'ステップ',
+          'done': '完了',
+          'error': 'エラー',
+          'cancelled': '停止'
+        };
+        return typeMap[eventType] || eventType;
       }
       
       function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
+      }
+      
+      function updateTaskActions(task) {
+        const actionsDiv = document.getElementById('task-actions');
+        const canCancel = task.status === 'pending' || task.status === 'running';
+        const canRetry = task.status === 'failed' || task.status === 'cancelled';
+        
+        let html = '';
+        if (canCancel) {
+          html += `<button class="cancel-btn" onclick="cancelTask(${task.id})">⏹ 停止</button>`;
+        }
+        if (canRetry) {
+          html += `<button class="retry-btn" onclick="retryTask(${task.id})">🔄 再開</button>`;
+        }
+        
+        actionsDiv.innerHTML = html;
+      }
+      
+      async function cancelTask(taskId) {
+        if (!confirm(`タスク #${taskId} を停止しますか？`)) {
+          return;
+        }
+        
+        try {
+          const res = await fetch(`/api/agent/task/${taskId}/cancel`, {
+            method: 'POST'
+          });
+          if (res.ok) {
+            // ページをリロード
+            window.location.reload();
+          } else {
+            const data = await res.json();
+            alert('停止に失敗しました: ' + (data.error || '不明なエラー'));
+          }
+        } catch (error) {
+          alert('停止に失敗しました: ' + error.message);
+        }
+      }
+      
+      async function retryTask(taskId) {
+        if (!confirm(`タスク #${taskId} を再開しますか？`)) {
+          return;
+        }
+        
+        try {
+          const res = await fetch(`/api/agent/task/${taskId}/retry`, {
+            method: 'POST'
+          });
+          if (res.ok) {
+            // ページをリロード
+            window.location.reload();
+          } else {
+            const data = await res.json();
+            alert('再開に失敗しました: ' + (data.error || '不明なエラー'));
+          }
+        } catch (error) {
+          alert('再開に失敗しました: ' + error.message);
+        }
       }
       
       // 初期読み込み

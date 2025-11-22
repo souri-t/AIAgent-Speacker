@@ -11,7 +11,7 @@ def make_mock_response(text):
 
 def test_chat_endpoint(monkeypatch):
     client = app.test_client()
-    # patch requests.post used by api_gateway to call dialog-svc
+    # patch requests.post used by api_gateway to call webui
     with patch('api_gateway.app.requests.post') as mock_post:
         mock_post.return_value = make_mock_response('Mocked LLM response')
         res = client.post('/api/chat', json={'text': 'Hi', 'session_id': 'test'})

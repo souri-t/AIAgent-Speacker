@@ -1,6 +1,6 @@
 """共有データモデル定義。
 
-全サービス(api_gateway, dialog_svc, agent_svc など)から参照される
+全サービス(api_gateway, webui, agent_service など)から参照される
 SQLAlchemy ORMモデルを集約するモジュール。
 """
 

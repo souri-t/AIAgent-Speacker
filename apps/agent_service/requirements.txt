@@ -1,0 +1,10 @@
+rq==1.11.0
+redis==5.0.0
+SQLAlchemy==2.0.22
+requests==2.31.0
+Werkzeug==2.2.3
+langchain==0.1.16
+langchain-openai==0.1.0
+langchain-community==0.0.38
+langchain-experimental==0.0.57
+duckduckgo-search==5.0.0

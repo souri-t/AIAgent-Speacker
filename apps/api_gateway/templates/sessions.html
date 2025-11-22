@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>セッション一覧 - AI Assistant</title>
+    <title>会話一覧 - AI Assistant</title>
     <style>
       * {
         margin: 0;
@@ -204,7 +204,7 @@
   <body>
     <div class="container">
       <div class="header">
-        <h1>💬 セッション一覧</h1>
+        <h1>💬 会話一覧</h1>
         <div class="nav-links">
           <a href="/" class="nav-link">🏠 チャット</a>
           <a href="/tasks" class="nav-link">📋 タスク一覧</a>
@@ -213,9 +213,9 @@
       
       <div class="sessions-container">
         <div class="sessions-header">
-          <h2>会話セッション</h2>
+          <h2>会話履歴</h2>
           <button class="new-session-btn" onclick="createNewSession()">
-            ➕ 新しいセッション
+            ➕ 新しい会話
           </button>
         </div>
         
@@ -233,7 +233,7 @@
       
       async function loadSessions() {
         try {
-          // セッション一覧を取得（最終メッセージ日時も含む）
+          // 会話一覧を取得（最終メッセージ日時も含む）
           const sessionsRes = await fetch('/api/history/sessions');
           const sessions = await sessionsRes.json();
           
@@ -242,7 +242,7 @@
             return;
           }
           
-          // 各セッションの詳細を取得
+          // 各会話の詳細を取得
           const sessionDetails = await Promise.all(
             sessions.map(async (session) => {
               const res = await fetch(`/api/history/session/${session.session_id}`);
@@ -272,8 +272,8 @@
         document.getElementById('sessions-list').innerHTML = `
           <div class="empty-state">
             <div class="empty-state-icon">💭</div>
-            <div class="empty-state-text">まだセッションがありません</div>
-            <div class="empty-state-subtext">「新しいセッション」ボタンから会話を始めましょう</div>
+            <div class="empty-state-text">まだ会話がありません</div>
+            <div class="empty-state-subtext">「新しい会話」ボタンから会話を始めましょう</div>
           </div>
         `;
       }
@@ -320,13 +320,13 @@
       }
       
       function openSession(sessionId) {
-        // セッションIDをlocalStorageに保存してチャット画面に遷移
+        // 会話IDをlocalStorageに保存してチャット画面に遷移
         localStorage.setItem('currentSessionId', sessionId);
         window.location.href = '/';
       }
       
       function createNewSession() {
-        // ランダムなセッションIDを生成
+        // ランダムな会話IDを生成
         const timestamp = Date.now();
         const random = Math.random().toString(36).substring(2, 8);
         const newSessionId = `session-${timestamp}-${random}`;
@@ -335,7 +335,7 @@
         window.location.href = '/';
       }
       
-      // ページ読み込み時にセッション一覧を取得
+      // ページ読み込み時に会話一覧を取得
       loadSessions();
     </script>
   </body>

@@ -16,49 +16,39 @@ services:
       - LLM_API_URL=${LLM_API_URL}
       - LLM_MODEL=${LLM_MODEL}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - MAX_HISTORY_COUNT=${MAX_HISTORY_COUNT:-20}
     ports:
       - 5080:5000
     volumes:
       - ./data:/data
       - ./apps:/app
-  dialog-svc:
-    build: ./apps/dialog_svc
-    depends_on:
-      - redis
-    environment:
-      - DATABASE_URL=sqlite:////data/app.db
-      - LLM_API_KEY=${LLM_API_KEY}
-      - LLM_API_URL=${LLM_API_URL}
-      - LLM_MODEL=${LLM_MODEL}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
-      - MAX_HISTORY_COUNT=${MAX_HISTORY_COUNT:-20}
-    volumes:
-      - ./data:/data
-      - ./apps:/app
-    ports:
-      - 5001:5001
-    dns:
-      - 8.8.8.8
-      - 8.8.4.4
-  agent-svc:
-    build: ./apps/agent_svc
+  agent_service:
+    build: ./apps/agent_service
     depends_on:
       - redis
     environment:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=sqlite:////data/app.db
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - AGENT_WORK_DIR=/data/agent_workspace
     volumes:
       - ./data:/data
       - ./apps:/app
-  audio-svc:
-    build: ./apps/audio_svc
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+  audio_service:
+    build: ./apps/audio_service
     depends_on:
       - redis
     ports:
       - 5003:5003
     volumes:
       - ./apps:/app
-  # Optional services (audio-svc, sandbox) can be added later
+  # Optional services (audio_service, sandbox) can be added later
 volumes:
   redis-data:
   data:

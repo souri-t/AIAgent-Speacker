@@ -1,4 +1,4 @@
-"""audio_svc サービスのエントリポイント。"""
+"""audio_service サービスのエントリポイント。"""
 from .app import app
 
 if __name__ == '__main__':

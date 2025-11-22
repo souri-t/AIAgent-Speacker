@@ -1,5 +1,5 @@
 import json
-from dialog_svc.app import app
+from webui.app import app
 
 def test_generate_echo():
     client = app.test_client()

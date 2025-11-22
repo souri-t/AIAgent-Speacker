@@ -4,9 +4,14 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 
 ## 🚀 機能
 
-### 実装済み（Phase 1完了）
+### 実装済み（Phase 1 + Phase 2 完了）
 - ✅ **対話モード**: LLM APIを使った自然な会話（会話履歴対応）
-- ✅ **エージェントモード**: 長時間タスクの非同期実行（RQ Worker）
+- ✅ **エージェントモード**: LangChain AgentExecutorによる自律タスク実行
+  - Web検索（DuckDuckGo）
+  - ファイル読み書き
+  - Python REPL（オプション）
+- ✅ **セッション管理**: 会話履歴の復元、セッション一覧、新規作成
+- ✅ **Markdown表示**: コードブロック、シンタックスハイライト対応
 - ✅ **チャットUI**: ChatGPT風の吹き出しデザイン
 - ✅ **タスク管理**: タスク一覧・詳細・リアルタイム進捗表示（SSE）
 - ✅ **エラーハンドリング**: 指数バックオフリトライ、構造化ログ
@@ -17,9 +22,9 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 | サービス | ポート | 説明 |
 |---------|-------|------|
 | **api-gateway** | 5080 | Web UI + REST API + SSEストリーム |
-| **dialog-svc** | 5001 | LLM呼び出し（会話履歴管理） |
-| **agent-svc** | - | RQ Workerでエージェントタスク実行 |
-| **audio-svc** | 5003 | 音声入出力（Phase 3で実装予定） |
+| **webui** | 5001 | WebチャットUI + LLM呼び出し（会話履歴管理） |
+| **agent_service** | - | LangChainエージェントタスク実行（RQ Worker） |
+| **audio_service** | 5003 | 音声入出力（Phase 3で実装予定） |
 | **redis** | 6379 | キュー・キャッシュ |
 
 ## 🏃 起動方法
@@ -92,7 +97,7 @@ python3 -m pytest
 docker compose logs -f
 
 # 特定サービスのログ
-docker compose logs -f dialog-svc
+docker compose logs -f webui
 ```
 
 ### コンテナ再起動
@@ -113,15 +118,39 @@ docker compose restart api-gateway
 
 ## 🗺️ ロードマップ
 
-- ✅ **Phase 1**: コア対話API + エージェント基盤
-- 🚧 **Phase 2**: LangChain AgentExecutor実装
+- ✅ **Phase 1**: コア対話API + エージェント基盤（完了）
+- ✅ **Phase 2**: LangChain AgentExecutor実装（完了）
+  - Web検索、ファイルI/O、Python REPLツール実装
+  - リアルタイムステップイベント記録
 - 📅 **Phase 3**: 音声I/O（Vosk STT + Piper TTS）
 - 📅 **Phase 4**: Raspberry Pi最適化
 
+## 🎯 Phase 2の主な機能
+
+### エージェントツール
+1. **Web検索**: DuckDuckGoで最新情報を検索
+2. **ファイル操作**: テキストファイルの読み書き（`/data/agent_workspace`内で安全に実行）
+3. **Python REPL**: 簡単な計算やスクリプト実行（オプション）
+
+### 使用例
+```
+エージェントモードで:
+「今日の東京の天気を教えて」
+→ Web検索ツールで最新情報を取得
+
+「sample.txtにHello Worldと書き込んで」
+→ ファイル書き込みツールでファイル作成
+
+「Pythonで1から100までの合計を計算して」
+→ Python REPLで計算実行
+```
+
 ## 📝 注意事項
 
-- LLM API未設定時は`Echo: ...`形式のモック応答を返します
+- LLM API未設定時は擬似実行モード（シミュレーション）で動作します
+- エージェントモードではツール実行のため、LLM APIキーが必要です
 - SQLiteデータベースは`./data/app.db`に永続化されます
+- エージェントのファイル操作は`/data/agent_workspace`に制限されています
 - テスト環境では`tests/.pytest_cache`にキャッシュが作成されます
 
 ## 🤝 コントリビューション

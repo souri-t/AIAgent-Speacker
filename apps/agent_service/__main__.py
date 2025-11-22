@@ -1,4 +1,4 @@
-"""agent_svc ワーカーのエントリポイント。"""
+"""agent_service ワーカーのエントリポイント。"""
 import os
 import redis
 from rq import Worker, Queue
