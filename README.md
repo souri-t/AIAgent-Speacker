@@ -10,10 +10,11 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
   - Web検索（DuckDuckGo）
   - ファイル読み書き
   - Python REPL（オプション）
-- ✅ **セッション管理**: 会話履歴の復元、セッション一覧、新規作成
+- ✅ **会話管理**: 会話履歴の復元、会話一覧、新規作成
+- ✅ **タスク管理**: タスク一覧・詳細・停止・再開機能
+- ✅ **リアルタイム更新**: SSEによる進捗表示
 - ✅ **Markdown表示**: コードブロック、シンタックスハイライト対応
 - ✅ **チャットUI**: ChatGPT風の吹き出しデザイン
-- ✅ **タスク管理**: タスク一覧・詳細・リアルタイム進捗表示（SSE）
 - ✅ **エラーハンドリング**: 指数バックオフリトライ、構造化ログ
 - ✅ **OpenAI互換API対応**: 環境変数で柔軟に設定可能
 
@@ -21,11 +22,12 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 
 | サービス | ポート | 説明 |
 |---------|-------|------|
-| **api-gateway** | 5080 | Web UI + REST API + SSEストリーム |
-| **webui** | 5001 | WebチャットUI + LLM呼び出し（会話履歴管理） |
+| **api-gateway** | 5080 | Web UI + REST API + LLM呼び出し + SSEストリーム |
 | **agent_service** | - | LangChainエージェントタスク実行（RQ Worker） |
 | **audio_service** | 5003 | 音声入出力（Phase 3で実装予定） |
 | **redis** | 6379 | キュー・キャッシュ |
+
+> **Note**: Phase 2完了時にアーキテクチャを簡素化し、webuiサービスをapi-gatewayに統合しました。
 
 ## 🏃 起動方法
 
@@ -36,14 +38,23 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 ```bash
 # LLM API設定（OpenAI互換）
 LLM_API_KEY=your-api-key-here
-LLM_API_URL=https://api.openrouter.ai/v1/chat/completions
-LLM_MODEL=gpt-4o-mini
+LLM_API_URL=https://api.openrouter.ai/v1
+LLM_MODEL=x-ai/grok-4.1-fast:free
+
+# OpenRouter API Key（LLM_API_KEYと同じ値でOK）
+OPENROUTER_API_KEY=your-api-key-here
+
+# 会話履歴設定
+MAX_HISTORY_COUNT=20
 
 # データベース
 DATABASE_URL=sqlite:////data/app.db
 
 # Redis
 REDIS_URL=redis://redis:6379/0
+
+# エージェント作業ディレクトリ
+AGENT_WORK_DIR=/data/agent_workspace
 ```
 
 ### 2. コンテナ起動
@@ -55,6 +66,7 @@ docker compose up -d
 ### 3. アクセス
 
 - **チャット画面**: http://localhost:5080
+- **会話一覧**: http://localhost:5080/sessions
 - **タスク一覧**: http://localhost:5080/tasks
 - **API**: http://localhost:5080/api/*
 
@@ -72,12 +84,15 @@ python3 -m pytest
 
 ### 対話モード
 - `POST /api/chat`: テキスト入力 → LLM応答
-- `GET /api/history/session/{session_id}`: セッション履歴取得
+- `GET /api/history/sessions`: 会話一覧取得
+- `GET /api/history/session/{session_id}`: 会話履歴取得
 
 ### エージェントモード
 - `POST /api/agent/task`: タスク作成
 - `GET /api/agent/tasks`: タスク一覧
 - `GET /api/agent/task/{id}`: タスク詳細
+- `POST /api/agent/task/{id}/cancel`: タスク停止
+- `POST /api/agent/task/{id}/retry`: タスク再開
 - `GET /api/agent/task/{id}/stream`: 進捗SSEストリーム（リアルタイム）
 
 ### 音声（準備済み）
@@ -97,7 +112,8 @@ python3 -m pytest
 docker compose logs -f
 
 # 特定サービスのログ
-docker compose logs -f webui
+docker compose logs -f api-gateway
+docker compose logs -f agent_service
 ```
 
 ### コンテナ再起動
@@ -110,42 +126,85 @@ docker compose restart
 docker compose restart api-gateway
 ```
 
+### コンテナ再ビルド
+
+```bash
+# 全サービスを再ビルド
+docker compose up -d --build
+
+# 特定サービスのみ再ビルド
+docker compose up -d --build api-gateway
+```
+
 ## 📖 ドキュメント
 
-- [requirement.md](requirement.md): 要件定義・アーキテクチャ
+- [requirement.md](requirement.md): 要件定義・アーキテクチャ・開発ロードマップ
 - [docs/LLM_API_CONFIG.md](docs/LLM_API_CONFIG.md): LLM API設定ガイド
 - [docs/TROUBLESHOOTING_DNS.md](docs/TROUBLESHOOTING_DNS.md): DNS問題のトラブルシューティング
 
 ## 🗺️ ロードマップ
 
-- ✅ **Phase 1**: コア対話API + エージェント基盤（完了）
-- ✅ **Phase 2**: LangChain AgentExecutor実装（完了）
+- ✅ **Phase 1**: コア対話API（完了）
+  - 基本的なマイクロサービス構成
+  - 対話モード・エージェントモード実装
+  - 会話履歴管理
+  - タスク管理UI
+  
+- ✅ **Phase 2**: LangChainエージェント基盤（完了）
   - Web検索、ファイルI/O、Python REPLツール実装
   - リアルタイムステップイベント記録
-- 📅 **Phase 3**: 音声I/O（Vosk STT + Piper TTS）
-- 📅 **Phase 4**: Raspberry Pi最適化
+  - タスク停止・再開機能
+  - アーキテクチャ簡素化（webui統合）
+  
+- 📅 **Phase 3**: 音声I/O（次のステップ）
+  - Vosk STT（音声認識）
+  - Piper TTS（音声合成）
+  - 音声UI実装
+  
+- 📅 **Phase 4**: Raspberry Pi最適化・本番化
 
-## 🎯 Phase 2の主な機能
+## 🎯 エージェント機能の使い方
 
-### エージェントツール
+### 利用可能なツール
 1. **Web検索**: DuckDuckGoで最新情報を検索
-2. **ファイル操作**: テキストファイルの読み書き（`/data/agent_workspace`内で安全に実行）
-3. **Python REPL**: 簡単な計算やスクリプト実行（オプション）
+   - リアルタイムの天気、ニュース、技術情報など
+   
+2. **ファイル操作**: テキストファイルの読み書き
+   - `/data/agent_workspace`内で安全に実行
+   - メモ保存、データ管理に活用
+   
+3. **Python REPL**: 簡単な計算やスクリプト実行
+   - 数学計算、データ処理など
 
 ### 使用例
 ```
-エージェントモードで:
+エージェントモードで入力:
+
 「今日の東京の天気を教えて」
-→ Web検索ツールで最新情報を取得
+→ Web検索ツールで最新情報を取得し回答
 
 「sample.txtにHello Worldと書き込んで」
 → ファイル書き込みツールでファイル作成
 
 「Pythonで1から100までの合計を計算して」
-→ Python REPLで計算実行
+→ Python REPLで計算実行して結果を表示
 ```
 
-## 📝 注意事項
+### タスク管理機能
+- **停止**: 実行中・待機中のタスクを停止可能
+- **再開**: 失敗・停止したタスクを再実行可能
+- **リアルタイム進捗**: SSEで各ステップの実行状況を確認
+
+## � 詳細ドキュメント
+
+詳しい情報は以下のドキュメントを参照してください：
+
+- **[ARCHITECTURE.md](docs/ARCHITECTURE.md)**: システムアーキテクチャ、データフロー、設計思想
+- **[requirement.md](requirement.md)**: 要件定義、機能仕様、開発ロードマップ
+- **[LLM_API_CONFIG.md](docs/LLM_API_CONFIG.md)**: LLM API設定ガイド、プロバイダ別設定例
+- **[TROUBLESHOOTING_DNS.md](docs/TROUBLESHOOTING_DNS.md)**: DNS解決エラーのトラブルシューティング
+
+## �📝 注意事項
 
 - LLM API未設定時は擬似実行モード（シミュレーション）で動作します
 - エージェントモードではツール実行のため、LLM APIキーが必要です
@@ -155,9 +214,10 @@ docker compose restart api-gateway
 
 ## 🤝 コントリビューション
 
-詳細は[requirement.md](requirement.md)の「Phase 1 - 残タスク」セクションを参照してください。
+詳細は[requirement.md](requirement.md)の「Phase 1-2 - 残タスク」セクションを参照してください。
+
+バグ報告や機能リクエストはIssueでお願いします。
 
 ## 📄 ライセンス
 
 MIT License
-

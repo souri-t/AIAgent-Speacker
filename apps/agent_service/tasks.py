@@ -19,11 +19,13 @@ try:
     from tools.web_search import create_web_search_tool
     from tools.python_repl import create_python_repl_tool
     from tools.file_tools import create_file_tools
+    from tools.document_reader import create_document_reader_tool
 except ImportError:
     # モジュール名調整が必要な場合
     from agent_service.tools.web_search import create_web_search_tool
     from agent_service.tools.python_repl import create_python_repl_tool
     from agent_service.tools.file_tools import create_file_tools
+    from agent_service.tools.document_reader import create_document_reader_tool
 
 
 class AgentEventCallback(BaseCallbackHandler):
@@ -165,6 +167,7 @@ def execute_agent_task(task_id: int) -> None:
         tools = []
         tools.append(create_web_search_tool())
         tools.extend(create_file_tools())
+        tools.append(create_document_reader_tool())
         # Python REPLは安全性の観点から、必要に応じて有効化
         # tools.append(create_python_repl_tool())
         

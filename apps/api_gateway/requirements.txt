@@ -4,3 +4,4 @@ requests==2.31.0
 redis==5.0.0
 rq==1.11.0
 SQLAlchemy==2.0.22
+markitdown==0.0.1a2

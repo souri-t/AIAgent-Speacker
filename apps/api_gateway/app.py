@@ -10,7 +10,7 @@
 各サービス(agent_service, audio_service)へのルーティングを一元的に担う。
 """
 
-from flask import Flask, request, jsonify, render_template, stream_with_context, Response
+from flask import Flask, request, jsonify, render_template, stream_with_context, Response, session
 from shared.db import SessionLocal, engine
 from shared.models import Base, Message, AgentTask, AgentTaskEvent
 import os
@@ -19,6 +19,8 @@ import redis
 from rq import Queue
 import time
 import logging
+import shutil
+from werkzeug.utils import secure_filename
 
 # ロギング設定
 logging.basicConfig(
@@ -29,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
 
+# セッション用の秘密鍵を設定
+app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+
 # アプリ起動時にDBのテーブルを作成する
 Base.metadata.create_all(bind=engine)
 
@@ -38,9 +43,24 @@ queue = Queue('default', connection=redis_conn)
 
 AUDIO_SERVICE_URL = os.environ.get('AUDIO_SERVICE_URL', 'http://audio_service:5003')
 
+# ファイルアップロード設定
+UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data/uploads')
+AGENT_WORK_DIR = os.environ.get('AGENT_WORK_DIR', '/tmp/agent_work')
+ALLOWED_EXTENSIONS = {'pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'json', 'png', 'jpg', 'jpeg', 'gif'}
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+
+# アップロードフォルダを作成
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(AGENT_WORK_DIR, exist_ok=True)
+
 # OpenAI互換APIの設定（環境変数から取得）
 LLM_API_KEY = os.environ.get('LLM_API_KEY') or os.environ.get('OPENROUTER_API_KEY')
-LLM_API_URL = os.environ.get('LLM_API_URL', 'https://api.openrouter.ai/v1/chat/completions')
+LLM_API_URL_BASE = os.environ.get('LLM_API_URL', 'https://api.openrouter.ai/v1')
+# /chat/completionsエンドポイントを追加（ベースURLに含まれていない場合）
+if not LLM_API_URL_BASE.endswith('/chat/completions'):
+    LLM_API_URL = f"{LLM_API_URL_BASE}/chat/completions"
+else:
+    LLM_API_URL = LLM_API_URL_BASE
 LLM_MODEL = os.environ.get('LLM_MODEL', 'gpt-4o-mini')
 
 # リトライ設定
@@ -51,12 +71,15 @@ RETRY_DELAY = 1  # 初期遅延（秒）
 MAX_HISTORY_COUNT = int(os.environ.get('MAX_HISTORY_COUNT', '20'))  # 履歴取得件数
 
 
-def call_llm_with_retry(messages, max_retries=MAX_RETRIES):
+def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max_tokens=None, top_p=None):
     """LLM APIを指数バックオフでリトライ呼び出し。
     
     Args:
         messages: OpenAI形式のメッセージ配列
         max_retries: 最大リトライ回数
+        temperature: 温度パラメータ（Noneの場合は0.7）
+        max_tokens: 最大トークン数（Noneの場合は指定なし）
+        top_p: Top Pパラメータ（Noneの場合は指定なし）
         
     Returns:
         tuple: (success: bool, result: str or error_message: str)
@@ -68,8 +91,14 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES):
     body = {
         'model': LLM_MODEL,
         'messages': messages,
-        'temperature': 0.7
+        'temperature': temperature if temperature is not None else 0.7
     }
+    
+    # オプションパラメータを追加
+    if max_tokens is not None:
+        body['max_tokens'] = max_tokens
+    if top_p is not None:
+        body['top_p'] = top_p
     
     for attempt in range(max_retries):
         try:
@@ -82,6 +111,12 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES):
             logger.info(f"LLM API応答時間: {elapsed:.2f}秒")
             
             r.raise_for_status()
+            
+            # レスポンスのデバッグ
+            logger.info(f"レスポンスステータス: {r.status_code}")
+            logger.info(f"レスポンスヘッダー Content-Type: {r.headers.get('Content-Type')}")
+            logger.info(f"レスポンス本文の最初の200文字: {r.text[:200]}")
+            
             json_response = r.json()
             text = json_response.get('choices', [{}])[0].get('message', {}).get('content', '')
             
@@ -129,9 +164,22 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES):
                 time.sleep(delay)
             else:
                 return False, "サーバーエラーが発生しました。しばらく待ってから再度お試しください。"
+        
+        except requests.exceptions.JSONDecodeError as e:
+            logger.error(f"JSONデコードエラー (試行 {attempt + 1}): {str(e)}")
+            logger.error(f"レスポンステキスト: {r.text[:500] if 'r' in locals() else 'N/A'}")
+            if attempt < max_retries - 1:
+                delay = RETRY_DELAY * (2 ** attempt)
+                logger.info(f"{delay}秒後にリトライします...")
+                time.sleep(delay)
+            else:
+                return False, f"APIレスポンスの形式が不正です: {r.text[:200] if 'r' in locals() else str(e)}"
                 
         except Exception as e:
             logger.error(f"予期しないエラー (試行 {attempt + 1}): {str(e)}")
+            logger.error(f"エラータイプ: {type(e).__name__}")
+            if 'r' in locals():
+                logger.error(f"レスポンステキスト: {r.text[:500]}")
             if attempt < max_retries - 1:
                 delay = RETRY_DELAY * (2 ** attempt)
                 logger.info(f"{delay}秒後にリトライします...")
@@ -162,12 +210,147 @@ def task_detail_page(task_id):
     """タスク詳細画面を返すビュー関数。"""
     return render_template('task_detail.html')
 
+@app.route('/settings')
+def settings_page():
+    """設定画面を返すビュー関数。"""
+    return render_template('settings.html')
+
+@app.route('/api/settings', methods=['GET', 'POST'])
+def settings_api():
+    """設定の取得・保存APIエンドポイント。"""
+    if request.method == 'GET':
+        # 設定を取得（現在は環境変数のデフォルト値を返す）
+        return jsonify({
+            'temperature': float(os.getenv('LLM_TEMPERATURE', '0.7')),
+            'max_tokens': int(os.getenv('LLM_MAX_TOKENS', '1000')),
+            'top_p': float(os.getenv('LLM_TOP_P', '1.0')),
+            'system_prompt': os.getenv('LLM_SYSTEM_PROMPT', '親切で知識豊富なAIアシスタントです。'),
+            'max_history': int(os.getenv('MAX_HISTORY_COUNT', '20'))
+        })
+    else:
+        # 設定を検証して保存（現在はセッションに保存）
+        try:
+            data = request.json
+            
+            # バリデーション
+            temperature = float(data.get('temperature', 0.7))
+            if not 0 <= temperature <= 2:
+                return jsonify({'success': False, 'error': '温度は0〜2の範囲で指定してください'}), 400
+            
+            max_tokens = int(data.get('max_tokens', 1000))
+            if not 100 <= max_tokens <= 4000:
+                return jsonify({'success': False, 'error': '最大トークン数は100〜4000の範囲で指定してください'}), 400
+            
+            top_p = float(data.get('top_p', 1.0))
+            if not 0 <= top_p <= 1:
+                return jsonify({'success': False, 'error': 'Top Pは0〜1の範囲で指定してください'}), 400
+            
+            system_prompt = data.get('system_prompt', '')
+            if len(system_prompt) > 2000:
+                return jsonify({'success': False, 'error': 'システムプロンプトは2000文字以内で指定してください'}), 400
+            
+            max_history = int(data.get('max_history', 20))
+            if not 5 <= max_history <= 100:
+                return jsonify({'success': False, 'error': '会話履歴保持数は5〜100の範囲で指定してください'}), 400
+            
+            # セッションに保存
+            session['llm_settings'] = {
+                'temperature': temperature,
+                'max_tokens': max_tokens,
+                'top_p': top_p,
+                'system_prompt': system_prompt,
+                'max_history': max_history
+            }
+            
+            return jsonify({'success': True, 'message': '設定を保存しました'})
+            
+        except (ValueError, TypeError) as e:
+            return jsonify({'success': False, 'error': f'無効な設定値です: {str(e)}'}), 400
+
+def allowed_file(filename):
+    """ファイルの拡張子が許可されているかチェック"""
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+@app.route('/api/upload', methods=['POST'])
+def upload_file():
+    """ファイルアップロードAPI。
+    
+    ファイルをアップロードし、セッションに保存する。
+    エージェントモードやチャットでファイルを参照できるようにする。
+    
+    Returns:
+        JSON: {"success": True, "file_id": string, "filename": string, "size": int}
+    """
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'error': 'ファイルが選択されていません'}), 400
+    
+    file = request.files['file']
+    
+    if file.filename == '':
+        return jsonify({'success': False, 'error': 'ファイルが選択されていません'}), 400
+    
+    if not allowed_file(file.filename):
+        return jsonify({
+            'success': False, 
+            'error': f'サポートされていないファイル形式です。許可されている拡張子: {", ".join(ALLOWED_EXTENSIONS)}'
+        }), 400
+    
+    try:
+        # ファイルサイズチェック
+        file.seek(0, os.SEEK_END)
+        file_size = file.tell()
+        file.seek(0)
+        
+        if file_size > MAX_FILE_SIZE:
+            return jsonify({
+                'success': False, 
+                'error': f'ファイルサイズが大きすぎます（最大{MAX_FILE_SIZE // 1024 // 1024}MB）'
+            }), 400
+        
+        # 安全なファイル名を生成
+        filename = secure_filename(file.filename)
+        timestamp = int(time.time())
+        unique_filename = f"{timestamp}_{filename}"
+        
+        # アップロードフォルダに保存
+        upload_path = os.path.join(UPLOAD_FOLDER, unique_filename)
+        file.save(upload_path)
+        
+        # セッションにファイル情報を保存
+        if 'uploaded_files' not in session:
+            session['uploaded_files'] = []
+        
+        file_info = {
+            'file_id': unique_filename,
+            'original_name': filename,
+            'upload_path': upload_path,
+            'size': file_size,
+            'timestamp': timestamp
+        }
+        
+        session['uploaded_files'].append(file_info)
+        session.modified = True
+        
+        logger.info(f"ファイルアップロード成功: {filename} ({file_size:,} bytes)")
+        
+        return jsonify({
+            'success': True,
+            'file_id': unique_filename,
+            'filename': filename,
+            'size': file_size
+        })
+        
+    except Exception as e:
+        logger.error(f"ファイルアップロードエラー: {str(e)}")
+        return jsonify({'success': False, 'error': f'アップロードに失敗しました: {str(e)}'}), 500
+
 @app.route('/api/chat', methods=['POST'])
 def chat():
     """対話モードのチャットAPI。
 
     クライアントからのテキスト入力を受け取り:
     - Messageテーブルにユーザー発話を保存
+    - 添付ファイルがあれば処理
     - LLM APIを呼び出して応答を生成（リトライあり）
     - 生成された応答をMessageテーブルに保存
 
@@ -177,10 +360,61 @@ def chat():
     payload = request.json or {}
     session_id = payload.get('session_id', 'default')
     text = payload.get('text', '')
+    file_ids = payload.get('file_ids', [])  # 添付ファイルのID配列
+    
     if not text:
         return jsonify({'error': 'empty text'}), 400
 
-    logger.info(f"チャット開始 [session_id={session_id}, text_length={len(text)}]")
+    logger.info(f"チャット開始 [session_id={session_id}, text_length={len(text)}, files={len(file_ids)}]")
+
+    # 添付ファイルの処理
+    file_context = ""
+    if file_ids:
+        uploaded_files = session.get('uploaded_files', [])
+        for file_id in file_ids:
+            # セッションからファイル情報を取得
+            file_info = next((f for f in uploaded_files if f['file_id'] == file_id), None)
+            if file_info:
+                logger.info(f"添付ファイル検出: {file_info['original_name']}")
+                
+                # ファイルの内容を読み取る（Markitdownを使用）
+                try:
+                    from markitdown import MarkItDown
+                    md = MarkItDown()
+                    result = md.convert(file_info['upload_path'])
+                    
+                    # 変換結果を取得
+                    if hasattr(result, 'text_content'):
+                        content = result.text_content
+                    else:
+                        content = str(result)
+                    
+                    if content and content.strip():
+                        file_context += f"\n\n--- 添付ファイル: {file_info['original_name']} ---\n"
+                        file_context += content
+                        file_context += f"\n--- {file_info['original_name']} ここまで ---\n"
+                        logger.info(f"ファイル読み取り成功: {file_info['original_name']} ({len(content)} 文字)")
+                    else:
+                        file_context += f"\n\n添付ファイル: {file_info['original_name']} (内容を読み取れませんでした)\n"
+                        logger.warning(f"ファイル内容が空: {file_info['original_name']}")
+                        
+                except Exception as e:
+                    logger.error(f"ファイル読み取りエラー: {file_info['original_name']}, {str(e)}")
+                    file_context += f"\n\n添付ファイル: {file_info['original_name']} (読み取りエラー: {str(e)})\n"
+    
+    # ファイルがある場合、テキストに含める
+    if file_context:
+        text = f"{text}{file_context}"
+
+    # セッションから設定を取得
+    llm_settings = session.get('llm_settings', {})
+    temperature = llm_settings.get('temperature', 0.7)
+    max_tokens = llm_settings.get('max_tokens')
+    top_p = llm_settings.get('top_p')
+    system_prompt = llm_settings.get('system_prompt', '')
+    max_history = llm_settings.get('max_history', MAX_HISTORY_COUNT)
+    
+    logger.info(f"LLM設定: temp={temperature}, max_tokens={max_tokens}, top_p={top_p}, max_history={max_history}")
 
     # ユーザー発話を永続化
     db = SessionLocal()
@@ -195,16 +429,24 @@ def chat():
             history = db.query(Message)\
                 .filter(Message.session_id == session_id)\
                 .order_by(Message.id.desc())\
-                .limit(MAX_HISTORY_COUNT)\
+                .limit(max_history)\
                 .all()
             
             # 時系列順に並び替え（descで取得したのでreverseする）
             history.reverse()
             
-            logger.info(f"会話履歴取得: {len(history)}件 (最大{MAX_HISTORY_COUNT}件)")
+            logger.info(f"会話履歴取得: {len(history)}件 (最大{max_history}件)")
             
             # メッセージ履歴をOpenAI形式に変換
             messages = []
+            
+            # システムプロンプトが設定されていれば先頭に追加
+            if system_prompt:
+                messages.append({
+                    'role': 'system',
+                    'content': system_prompt
+                })
+            
             for h in history:
                 messages.append({
                     'role': h.role,
@@ -213,9 +455,16 @@ def chat():
         except Exception as e:
             logger.error(f"履歴取得エラー: {str(e)}")
             messages = [{'role': 'user', 'content': text}]
+            if system_prompt:
+                messages.insert(0, {'role': 'system', 'content': system_prompt})
         
-        # リトライロジックでLLM呼び出し
-        success, resp_text = call_llm_with_retry(messages)
+        # リトライロジックでLLM呼び出し（設定パラメータを渡す）
+        success, resp_text = call_llm_with_retry(
+            messages, 
+            temperature=temperature,
+            max_tokens=max_tokens,
+            top_p=top_p
+        )
         
         if success:
             logger.info(f"応答生成成功 [response_length={len(resp_text)}]")
@@ -248,8 +497,31 @@ def create_agent_task():
     payload = request.json or {}
     session_id = payload.get('session_id', 'default')
     prompt = payload.get('prompt')
+    file_ids = payload.get('file_ids', [])  # 添付ファイルのID配列
+    
     if not prompt:
         return jsonify({'error': 'empty prompt'}), 400
+
+    # 添付ファイルをAGENT_WORK_DIRにコピー
+    copied_files = []
+    if file_ids:
+        uploaded_files = session.get('uploaded_files', [])
+        for file_id in file_ids:
+            file_info = next((f for f in uploaded_files if f['file_id'] == file_id), None)
+            if file_info:
+                try:
+                    # エージェント作業ディレクトリにコピー
+                    dest_path = os.path.join(AGENT_WORK_DIR, file_info['original_name'])
+                    shutil.copy2(file_info['upload_path'], dest_path)
+                    copied_files.append(file_info['original_name'])
+                    logger.info(f"ファイルをエージェント作業ディレクトリにコピー: {file_info['original_name']}")
+                except Exception as e:
+                    logger.error(f"ファイルコピーエラー: {str(e)}")
+    
+    # ファイルがある場合、プロンプトに追記
+    if copied_files:
+        file_list = "\n".join([f"- {f}" for f in copied_files])
+        prompt = f"{prompt}\n\n添付ファイル:\n{file_list}\n\n※これらのファイルは作業ディレクトリに配置済みです。read_documentツールで内容を確認できます。"
 
     db = SessionLocal()
     task = AgentTask(session_id=session_id, prompt=prompt, status='pending')

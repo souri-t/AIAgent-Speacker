@@ -289,8 +289,63 @@
         background: white;
         border-top: 1px solid #e5e7eb;
         display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      
+      .input-controls {
+        display: flex;
         gap: 12px;
         align-items: flex-end;
+      }
+      
+      .file-upload-area {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      
+      .file-upload-btn {
+        padding: 8px 16px;
+        background: #f3f4f6;
+        border: 2px dashed #d1d5db;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        color: #6b7280;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      
+      .file-upload-btn:hover {
+        background: #e5e7eb;
+        border-color: #9ca3af;
+      }
+      
+      .file-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        background: #ede9fe;
+        color: #7c3aed;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      
+      .file-tag-remove {
+        cursor: pointer;
+        font-weight: bold;
+        opacity: 0.7;
+        transition: opacity 0.2s;
+      }
+      
+      .file-tag-remove:hover {
+        opacity: 1;
       }
       
       .input-wrapper {
@@ -468,6 +523,7 @@
           </div>
           <a href="/sessions" class="nav-link">💬 会話一覧</a>
           <a href="/tasks" class="nav-link">📋 タスク一覧</a>
+          <a href="/settings" class="nav-link">⚙️ 設定</a>
         </div>
       </div>
       
@@ -476,14 +532,24 @@
       </div>
       
       <div class="input-area">
-        <div class="input-wrapper">
-          <textarea 
-            id="input" 
-            placeholder="メッセージを入力..." 
-            rows="1"
-          ></textarea>
+        <div class="file-upload-area">
+          <label class="file-upload-btn">
+            📎 ファイルを添付
+            <input type="file" id="fileInput" style="display: none;" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.json,.png,.jpg,.jpeg,.gif">
+          </label>
+          <div id="attachedFiles"></div>
         </div>
-        <button id="send">送信</button>
+        
+        <div class="input-controls">
+          <div class="input-wrapper">
+            <textarea 
+              id="input" 
+              placeholder="メッセージを入力..." 
+              rows="1"
+            ></textarea>
+          </div>
+          <button id="send">送信</button>
+        </div>
       </div>
     </div>
 
@@ -500,6 +566,75 @@
       const input = document.getElementById('input');
       const sendBtn = document.getElementById('send');
       const mode = document.getElementById('mode');
+      const fileInput = document.getElementById('fileInput');
+      const attachedFilesDiv = document.getElementById('attachedFiles');
+      
+      // ファイル管理
+      let attachedFiles = []; // {file_id, filename, size}
+      
+      // ファイル選択時の処理
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        // FormDataでファイルをアップロード
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        try {
+          const res = await fetch('/api/upload', {
+            method: 'POST',
+            body: formData
+          });
+          
+          const result = await res.json();
+          
+          if (result.success) {
+            attachedFiles.push({
+              file_id: result.file_id,
+              filename: result.filename,
+              size: result.size
+            });
+            renderAttachedFiles();
+            console.log('ファイルアップロード成功:', result.filename);
+          } else {
+            alert('ファイルのアップロードに失敗しました: ' + result.error);
+          }
+        } catch (error) {
+          console.error('アップロードエラー:', error);
+          alert('ファイルのアップロードに失敗しました');
+        }
+        
+        // inputをリセット
+        fileInput.value = '';
+      });
+      
+      // 添付ファイルの表示
+      function renderAttachedFiles() {
+        attachedFilesDiv.innerHTML = '';
+        attachedFiles.forEach((file, index) => {
+          const tag = document.createElement('div');
+          tag.className = 'file-tag';
+          tag.innerHTML = `
+            📄 ${file.filename} (${formatFileSize(file.size)})
+            <span class="file-tag-remove" onclick="removeFile(${index})">×</span>
+          `;
+          attachedFilesDiv.appendChild(tag);
+        });
+      }
+      
+      // ファイルを削除
+      function removeFile(index) {
+        attachedFiles.splice(index, 1);
+        renderAttachedFiles();
+      }
+      
+      // ファイルサイズのフォーマット
+      function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+      }
       
       // 会話管理
       let currentSessionId = localStorage.getItem('currentSessionId') || 'web';
@@ -615,6 +750,9 @@
         input.value = '';
         input.style.height = 'auto';
         
+        // 添付ファイルのIDを取得
+        const file_ids = attachedFiles.map(f => f.file_id);
+        
         sendBtn.disabled = true;
         showTypingIndicator();
         
@@ -623,7 +761,11 @@
             const res = await fetch('/api/chat', { 
               method: 'POST', 
               headers: {'Content-Type': 'application/json'}, 
-              body: JSON.stringify({ text: m, session_id: currentSessionId })
+              body: JSON.stringify({ 
+                text: m, 
+                session_id: currentSessionId,
+                file_ids: file_ids
+              })
             });
             const data = await res.json();
             hideTypingIndicator();
@@ -632,12 +774,21 @@
             const res = await fetch('/api/agent/task', { 
               method: 'POST', 
               headers: {'Content-Type': 'application/json'}, 
-              body: JSON.stringify({ prompt: m, session_id: currentSessionId })
+              body: JSON.stringify({ 
+                prompt: m, 
+                session_id: currentSessionId,
+                file_ids: file_ids
+              })
             });
             const data = await res.json();
             hideTypingIndicator();
             addMessage('assistant', 'タスクを作成しました: #' + data.task_id, false);
           }
+          
+          // 送信後、添付ファイルをクリア
+          attachedFiles = [];
+          renderAttachedFiles();
+          
         } catch (error) {
           hideTypingIndicator();
           addMessage('assistant', 'エラーが発生しました: ' + error.message, false);

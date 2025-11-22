@@ -119,15 +119,17 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
 ## 7. コンテナ / docker-compose (マイクロサービス構成案)
 | サービス名        | 役割                             | 備考 |
 |-------------------|----------------------------------|------|
-| api-gateway       | Flask API / WebSocket / SSE     | モード切替・認証・ルーティング |
-| webui        | 対話モード用 LLM 呼び出し       | OpenRouter クライアントを内包 |
-| agent_service         | LangChain Agent 実行            | Redis キュー経由で非同期処理 |
-| audio_service         | STT(Vosk) + TTS(gTTS/Piper)     | オーディオI/Oとモデルを専用管理 |
+| api-gateway       | Flask API / WebSocket / SSE / LLM統合 | モード切替・認証・ルーティング・対話処理 |
+| agent_service     | LangChain Agent 実行            | Redis キュー経由で非同期処理 |
+| audio_service     | STT(Vosk) + TTS(gTTS/Piper)     | オーディオI/Oとモデルを専用管理 |
 | sandbox-svc       | コード実行サンドボックス        | 制限付き Python 実行環境 |
 | redis             | キャッシュ & キュー             | 永続化任意 |
-| sqlite (volumeみ) | SQLite DB ボリューム            | `api-gateway` などから参照 |
+| sqlite (volume)   | SQLite DB ボリューム            | `api-gateway` などから参照 |
 
-最初の実装では `api-gateway`, `webui`, `agent_service`, `redis` の 4 サービスから着手し、`audio_service` と `sandbox-svc` は後続フェーズで追加する。
+**Phase 2完了時の変更点**:
+- webuiサービスをapi-gatewayに統合（アーキテクチャ簡素化）
+- 現在の実装では `api-gateway`, `agent_service`, `audio_service`, `redis` の 4 サービス
+- `audio_service` と `sandbox-svc` は Phase 3以降で実装予定
 
 ## 8. LangChain設計要素
 | 項目 | 対話モード | エージェントモード |
@@ -201,10 +203,17 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
     - ✅ ChatGPT風チャットUI（吹き出し、アバター、タイピングインジケーター）
     - ✅ 対話/エージェントモード切替
     - ✅ 日本語ローカライズ
+    - ✅ Markdown表示（コードブロック、シンタックスハイライト）
+    - ✅ 会話一覧画面の実装
+    - ✅ タスク一覧・詳細画面の実装
 - **開発環境**:
     - ✅ pytest環境整備（tests/requirements.txt）
     - ✅ 日本語docstring全ファイル追加
     - ✅ .gitignore, .env.example整備
+- **アーキテクチャ改善**:
+    - ✅ webuiサービスをapi-gatewayに統合
+    - ✅ 用語統一（セッション→会話）
+    - ✅ ドキュメント整備（ARCHITECTURE.md追加）
 
 #### Phase 1 - 残タスク（作り込み） 🔧
 1. **エラーハンドリング強化**: ✅ 完了
@@ -215,20 +224,23 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
 
 2. **会話履歴最適化**: ✅ 基本機能完了
    - ✅ 履歴取得件数の環境変数化（MAX_HISTORY_COUNT、デフォルト20件）
-   - ✅ セッション管理機能（セッション作成・切替）
+   - ✅ 会話管理機能（会話作成・切替）
    - ✅ 会話履歴の復元機能（ページ再読み込み時）
-   - ✅ セッション一覧画面（/sessions）
+   - ✅ 会話一覧画面（/sessions）
    - [ ] トークン数ベースでの履歴制限（max_tokens超過防止）
    - [ ] 古い履歴の自動アーカイブ/削除機能
 
 3. **UIの機能拡充**: ✅ 主要機能完了
    - ✅ タスク一覧画面（status別フィルタ）
    - ✅ タスク詳細画面（SSEリアルタイム更新）
-   - ✅ セッション一覧画面の実装
-   - ✅ 新規セッション作成ボタン
+   - ✅ 会話一覧画面の実装
+   - ✅ 新規会話作成ボタン
+   - ✅ タスク停止機能
+   - ✅ タスク再開機能
    - ✅ Markdown表示機能（コードブロック、シンタックスハイライト）
    - [ ] メッセージ検索機能
    - [ ] ダークモード対応
+   - [ ] 会話エクスポート機能（JSON/Markdown）
 
 4. **設定管理の改善**:
    - [ ] システムプロンプトのカスタマイズ機能
@@ -249,10 +261,10 @@ Alexa類似の会話体験と Web ブラウザからのチャットを統合し�
 7. **ドキュメント整備**: ✅ 基本完了
    - ✅ README.md更新（起動方法、API一覧、ロードマップ）
    - ✅ requirement.md Phase 1完了・残タスク明記
+   - ✅ ARCHITECTURE.md作成（アーキテクチャ図、データフロー）
    - [ ] API仕様書（OpenAPI/Swagger）
-   - [ ] 環境変数一覧とデフォルト値
+   - [ ] 環境変数一覧とデフォルト値ドキュメント
    - [ ] トラブルシューティングガイド拡充
-   - [ ] アーキテクチャ図の更新
 
 #### Phase 1 - 実行確認手順 (dev)
 1. `docker compose up --build` でコンテナ群を起動。
@@ -327,6 +339,38 @@ python3 -m pytest -q
 - [ ] エージェントメモリの永続化（タスク間で情報共有）
 - [ ] 定期実行タスク（celery beatなど）
 - [ ] より詳細なエラーハンドリングとリカバリー
+- [ ] エージェント実行のトークン数制限
+- [ ] 複数エージェントの並行実行
+
+### Phase 2.5: アーキテクチャ改善 ✅ 完了
+
+#### 実装内容
+- ✅ **webuiサービスの統合**:
+  - webuiの機能（LLM呼び出し、会話履歴管理）をapi-gatewayに統合
+  - 不要なHTTPリクエスト削減（api-gateway → webui通信が不要に）
+  - アーキテクチャのシンプル化（4サービス→3サービス+redis）
+  - webuiディレクトリとコンテナを完全削除
+
+- ✅ **用語統一**:
+  - UIの「セッション」表記を「会話」に統一
+  - より自然な日本語表現に改善
+
+- ✅ **タスク管理機能強化**:
+  - タスク停止機能（pending/running状態のタスクをキャンセル）
+  - タスク再開機能（failed/cancelled状態のタスクを再実行）
+  - 停止済みフィルタ追加
+
+- ✅ **ドキュメント整備**:
+  - ARCHITECTURE.md作成（システム図、データフロー、設計思想）
+  - README.md更新（最新のサービス構成、API一覧）
+  - requirement.md更新（Phase 2.5の記録）
+
+#### 設計上の改善点
+- **統合によるメリット**:
+  - コード管理の一元化
+  - レイテンシ削減
+  - デプロイの簡素化
+  - メンテナンス性向上
 
 ### Phase 3: 音声 I/O
 - STT: Vosk モデル (軽量日本語モデル選定) をライブラリで実装。
