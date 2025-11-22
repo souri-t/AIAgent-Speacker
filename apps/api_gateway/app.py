@@ -10,7 +10,7 @@
 各サービス(agent_service, audio_service)へのルーティングを一元的に担う。
 """
 
-from flask import Flask, request, jsonify, render_template, stream_with_context, Response, session
+from flask import Flask, request, jsonify, render_template, stream_with_context, Response, session, send_file
 from shared.db import SessionLocal, engine
 from shared.models import Base, Message, AgentTask, AgentTaskEvent
 import os
@@ -20,6 +20,9 @@ from rq import Queue
 import time
 import logging
 import shutil
+import json
+import zipfile
+from io import BytesIO
 from werkzeug.utils import secure_filename
 
 # ロギング設定
@@ -45,7 +48,7 @@ AUDIO_SERVICE_URL = os.environ.get('AUDIO_SERVICE_URL', 'http://audio_service:50
 
 # ファイルアップロード設定
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data/uploads')
-AGENT_WORK_DIR = os.environ.get('AGENT_WORK_DIR', '/tmp/agent_work')
+AGENT_WORK_DIR = os.environ.get('AGENT_WORK_DIR', '/data/agent_workspace')
 ALLOWED_EXTENSIONS = {'pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'json', 'png', 'jpg', 'jpeg', 'gif'}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 
@@ -82,7 +85,7 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
         top_p: Top Pパラメータ（Noneの場合は指定なし）
         
     Returns:
-        tuple: (success: bool, result: str or error_message: str)
+        tuple: (success: bool, result: str or error_message: str, token_info: dict or None)
     """
     headers = {
         'Authorization': f'Bearer {LLM_API_KEY}',
@@ -120,11 +123,19 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
             json_response = r.json()
             text = json_response.get('choices', [{}])[0].get('message', {}).get('content', '')
             
+            # トークン使用量の取得
+            usage = json_response.get('usage', {})
+            token_info = {
+                'prompt_tokens': usage.get('prompt_tokens', 0),
+                'completion_tokens': usage.get('completion_tokens', 0),
+                'total_tokens': usage.get('total_tokens', 0)
+            } if usage else None
+            
             if not text:
                 logger.warning("LLM APIからの応答が空です")
-                return False, "応答が空でした。もう一度お試しください。"
+                return False, "応答が空でした。もう一度お試しください。", None
             
-            return True, text
+            return True, text, token_info
             
         except requests.exceptions.Timeout as e:
             logger.error(f"タイムアウト (試行 {attempt + 1}): {str(e)}")
@@ -133,7 +144,7 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
                 logger.info(f"{delay}秒後にリトライします...")
                 time.sleep(delay)
             else:
-                return False, "応答がタイムアウトしました。しばらく待ってから再度お試しください。"
+                return False, "応答がタイムアウトしました。しばらく待ってから再度お試しください。", None
                 
         except requests.exceptions.ConnectionError as e:
             logger.error(f"接続エラー (試行 {attempt + 1}): {str(e)}")
@@ -142,7 +153,7 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
                 logger.info(f"{delay}秒後にリトライします...")
                 time.sleep(delay)
             else:
-                return False, "サーバーに接続できませんでした。ネットワーク接続を確認してください。"
+                return False, "サーバーに接続できませんでした。ネットワーク接続を確認してください。", None
                 
         except requests.exceptions.HTTPError as e:
             status_code = e.response.status_code if e.response else None
@@ -151,11 +162,11 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
             # 4xx系エラーはリトライしない
             if status_code and 400 <= status_code < 500:
                 if status_code == 401:
-                    return False, "APIキーが無効です。設定を確認してください。"
+                    return False, "APIキーが無効です。設定を確認してください。", None
                 elif status_code == 429:
-                    return False, "APIの利用制限に達しました。しばらく待ってから再度お試しください。"
+                    return False, "APIの利用制限に達しました。しばらく待ってから再度お試しください。", None
                 else:
-                    return False, f"リクエストエラー（{status_code}）が発生しました。"
+                    return False, f"リクエストエラー（{status_code}）が発生しました。", None
             
             # 5xx系エラーはリトライ
             if attempt < max_retries - 1:
@@ -163,7 +174,7 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
                 logger.info(f"{delay}秒後にリトライします...")
                 time.sleep(delay)
             else:
-                return False, "サーバーエラーが発生しました。しばらく待ってから再度お試しください。"
+                return False, "サーバーエラーが発生しました。しばらく待ってから再度お試しください。", None
         
         except requests.exceptions.JSONDecodeError as e:
             logger.error(f"JSONデコードエラー (試行 {attempt + 1}): {str(e)}")
@@ -173,7 +184,7 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
                 logger.info(f"{delay}秒後にリトライします...")
                 time.sleep(delay)
             else:
-                return False, f"APIレスポンスの形式が不正です: {r.text[:200] if 'r' in locals() else str(e)}"
+                return False, f"APIレスポンスの形式が不正です: {r.text[:200] if 'r' in locals() else str(e)}", None
                 
         except Exception as e:
             logger.error(f"予期しないエラー (試行 {attempt + 1}): {str(e)}")
@@ -185,8 +196,9 @@ def call_llm_with_retry(messages, max_retries=MAX_RETRIES, temperature=None, max
                 logger.info(f"{delay}秒後にリトライします...")
                 time.sleep(delay)
             else:
-                return False, f"エラーが発生しました: {str(e)}"
+                return False, f"エラーが発生しました: {str(e)}", None
     
+    return False, "最大リトライ回数に達しました。", None
     return False, "最大リトライ回数に達しました。"
 
 
@@ -459,7 +471,7 @@ def chat():
                 messages.insert(0, {'role': 'system', 'content': system_prompt})
         
         # リトライロジックでLLM呼び出し（設定パラメータを渡す）
-        success, resp_text = call_llm_with_retry(
+        success, resp_text, token_info = call_llm_with_retry(
             messages, 
             temperature=temperature,
             max_tokens=max_tokens,
@@ -474,13 +486,31 @@ def chat():
         # APIキー未設定時はエコーモック
         logger.info("エコーモードで応答")
         resp_text = f"Echo: {text}"
+        token_info = None
 
     # アシスタント応答を永続化
     ans = Message(session_id=session_id, role='assistant', text=resp_text)
+    
+    # トークン使用量をJSON形式で保存
+    if token_info:
+        import json
+        ans.token_usage = json.dumps(token_info)
+    
     db.add(ans)
     db.commit()
+    db.refresh(ans)
+    
+    response_data = {
+        'text': resp_text,
+        'message_id': ans.id
+    }
+    
+    # トークン情報があれば追加
+    if token_info:
+        response_data['token_usage'] = token_info
+    
     db.close()
-    return jsonify({'text': resp_text})
+    return jsonify(response_data)
 
 @app.route('/api/agent/task', methods=['POST'])
 def create_agent_task():
@@ -595,13 +625,23 @@ def task_detail(task_id):
         .all()
     )
     out_events = [{'id': e.id, 'type': e.event_type, 'detail': e.detail} for e in events]
+    
+    # 生成ファイル情報を取得
+    generated_files = None
+    if t.generated_files:
+        try:
+            generated_files = json.loads(t.generated_files)
+        except:
+            pass
+    
     db.close()
     task_data = {
         'id': t.id,
         'status': t.status,
         'prompt': t.prompt,
         'result': t.result,
-        'session_id': t.session_id
+        'session_id': t.session_id,
+        'generated_files': generated_files
     }
     return jsonify({'task': task_data, 'events': out_events})
 
@@ -700,7 +740,23 @@ def session_messages(session_id):
     """指定会話IDのメッセージ履歴を返すエンドポイント。"""
     db = SessionLocal()
     msgs = db.query(Message).filter(Message.session_id == session_id).order_by(Message.created_at).all()
-    out = [{'role': m.role, 'text': m.text, 'created_at': m.created_at.isoformat()} for m in msgs]
+    
+    out = []
+    for m in msgs:
+        msg_data = {
+            'role': m.role, 
+            'text': m.text, 
+            'created_at': m.created_at.isoformat()
+        }
+        # トークン使用量があれば追加
+        if m.token_usage:
+            import json
+            try:
+                msg_data['token_usage'] = json.loads(m.token_usage)
+            except:
+                pass
+        out.append(msg_data)
+    
     db.close()
     return jsonify(out)
 
@@ -772,5 +828,134 @@ def audio_tts():
         return jsonify({'error': str(e)}), 500
     return jsonify({'audio_url': audio_url})
 
+
+@app.route('/api/download/<message_id>', methods=['GET'])
+def download_files(message_id):
+    """メッセージに添付されたファイルをダウンロードする。
+    
+    複数ファイルの場合はZIPにまとめてダウンロード。
+    """
+    db = SessionLocal()
+    try:
+        # メッセージを取得
+        message = db.query(Message).filter(Message.id == message_id).first()
+        if not message:
+            return jsonify({'error': 'メッセージが見つかりません'}), 404
+        
+        # 添付ファイル情報を取得
+        if not message.attachments:
+            return jsonify({'error': 'ファイルが添付されていません'}), 404
+        
+        files_info = json.loads(message.attachments)
+        if not files_info or len(files_info) == 0:
+            return jsonify({'error': 'ファイルが添付されていません'}), 404
+        
+        # 単一ファイルの場合
+        if len(files_info) == 1:
+            file_info = files_info[0]
+            file_path = file_info.get('path')
+            filename = file_info.get('name')
+            
+            if not file_path or not os.path.exists(file_path):
+                return jsonify({'error': 'ファイルが見つかりません'}), 404
+            
+            return send_file(
+                file_path,
+                as_attachment=True,
+                download_name=filename,
+                mimetype='application/octet-stream'
+            )
+        
+        # 複数ファイルの場合はZIPにまとめる
+        memory_file = BytesIO()
+        with zipfile.ZipFile(memory_file, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for file_info in files_info:
+                file_path = file_info.get('path')
+                filename = file_info.get('name')
+                
+                if file_path and os.path.exists(file_path):
+                    zf.write(file_path, filename)
+        
+        memory_file.seek(0)
+        
+        return send_file(
+            memory_file,
+            as_attachment=True,
+            download_name=f'files_{message_id}.zip',
+            mimetype='application/zip'
+        )
+        
+    except Exception as e:
+        logger.error(f"ファイルダウンロード中にエラー: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@app.route('/api/download/task/<int:task_id>', methods=['GET'])
+def download_task_files(task_id):
+    """タスクで生成されたファイルをダウンロードする。
+    
+    複数ファイルの場合はZIPにまとめてダウンロード。
+    """
+    db = SessionLocal()
+    try:
+        # タスクを取得
+        task = db.query(AgentTask).filter(AgentTask.id == task_id).first()
+        if not task:
+            return jsonify({'error': 'タスクが見つかりません'}), 404
+        
+        # 生成ファイル情報を取得
+        if not task.generated_files:
+            return jsonify({'error': 'ファイルが生成されていません'}), 404
+        
+        files_info = json.loads(task.generated_files)
+        if not files_info or len(files_info) == 0:
+            return jsonify({'error': 'ファイルが生成されていません'}), 404
+        
+        # 単一ファイルの場合
+        if len(files_info) == 1:
+            file_info = files_info[0]
+            file_path = file_info.get('path')
+            filename = file_info.get('name')
+            
+            if not file_path or not os.path.exists(file_path):
+                return jsonify({'error': 'ファイルが見つかりません'}), 404
+            
+            return send_file(
+                file_path,
+                as_attachment=True,
+                download_name=filename,
+                mimetype='application/octet-stream'
+            )
+        
+        # 複数ファイルの場合はZIPにまとめる
+        memory_file = BytesIO()
+        with zipfile.ZipFile(memory_file, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for file_info in files_info:
+                file_path = file_info.get('path')
+                filename = file_info.get('name')
+                
+                if file_path and os.path.exists(file_path):
+                    zf.write(file_path, filename)
+        
+        memory_file.seek(0)
+        
+        return send_file(
+            memory_file,
+            as_attachment=True,
+            download_name=f'task_{task_id}_files.zip',
+            mimetype='application/zip'
+        )
+        
+    except Exception as e:
+        logger.error(f"ファイルダウンロード中にエラー: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
+
+

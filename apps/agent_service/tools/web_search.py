@@ -20,7 +20,12 @@ def create_web_search_tool() -> Tool:
     
     tool = Tool(
         name="web_search",
-        description="Webを検索して最新の情報を取得する。質問や調査内容を入力すると、関連する情報を返す。",
+        description=(
+            "Use this tool to search the web for current information. "
+            "Input should be a search query or question. "
+            "The tool will return relevant search results from DuckDuckGo. "
+            "Use this when you need to find recent information, facts, or answers that you don't already know."
+        ),
         func=search.run,
     )
     

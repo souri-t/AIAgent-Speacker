@@ -287,6 +287,45 @@
         opacity: 0.5;
         cursor: not-allowed;
       }
+      
+      .download-files {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      
+      .download-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        background: #10b981;
+        color: white;
+        text-decoration: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        transition: all 0.3s;
+        border: none;
+        cursor: pointer;
+      }
+      
+      .download-btn:hover {
+        background: #059669;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(16, 185, 129, 0.3);
+      }
+      
+      .file-info {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: #f3f4f6;
+        border-radius: 6px;
+        font-size: 13px;
+        color: #374151;
+      }
     </style>
   </head>
   <body>
@@ -313,6 +352,7 @@
       <div class="card" id="result-card" style="display: none;">
         <h2>実行結果</h2>
         <div class="result-text" id="task-result"></div>
+        <div id="generated-files" style="margin-top: 16px;"></div>
       </div>
       
       <div class="card">
@@ -371,6 +411,11 @@
           if (task.result) {
             document.getElementById('result-card').style.display = 'block';
             document.getElementById('task-result').textContent = task.result;
+            
+            // 生成ファイルを表示
+            if (task.generated_files && task.generated_files.length > 0) {
+              renderGeneratedFiles(task.id, task.generated_files);
+            }
           }
           
           // 初期イベント表示
@@ -488,6 +533,42 @@
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
+      }
+      
+      function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+      
+      function renderGeneratedFiles(taskId, files) {
+        const container = document.getElementById('generated-files');
+        
+        if (files.length === 0) {
+          container.innerHTML = '';
+          return;
+        }
+        
+        let html = '<div class="download-files"><h3 style="margin-bottom: 8px; font-size: 14px; color: #6b7280;">生成されたファイル</h3>';
+        
+        // 各ファイルの情報を表示
+        files.forEach(file => {
+          html += `
+            <div class="file-info">
+              <span>📄 ${escapeHtml(file.name)} (${formatFileSize(file.size)})</span>
+            </div>
+          `;
+        });
+        
+        // ダウンロードボタン
+        if (files.length === 1) {
+          html += `<a href="/api/download/task/${taskId}" class="download-btn">📥 ファイルをダウンロード</a>`;
+        } else {
+          html += `<a href="/api/download/task/${taskId}" class="download-btn">📥 すべてのファイルをダウンロード (ZIP)</a>`;
+        }
+        
+        html += '</div>';
+        container.innerHTML = html;
       }
       
       function updateTaskActions(task) {

@@ -71,10 +71,13 @@ def create_document_reader_tool() -> Tool:
     """
     tool = Tool(
         name="read_document",
-        description="""PDF、Word（.docx）、Excel（.xlsx）、PowerPoint（.pptx）、画像（.jpg, .png等）などのファイルを読み取り、テキストに変換する。
-ファイルパスを指定すると、ファイルの内容をMarkdown形式で返す。
-作業ディレクトリ内のファイルのみ読み取り可能。
-例: read_document('document.pdf')""",
+        description=(
+            "Use this tool to read and extract text content from various document formats including "
+            "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), and images (.jpg, .png, etc.). "
+            "Input should be the file path of the document you want to read. "
+            "The tool will convert the document content to Markdown text format and return it. "
+            "Example: read_document('report.pdf') or read_document('data.xlsx')"
+        ),
         func=read_document,
     )
     

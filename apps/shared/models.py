@@ -19,6 +19,8 @@ class Message(Base):
     session_id = Column(String, index=True)
     role = Column(String)  # user or assistant
     text = Column(Text)
+    attachments = Column(Text, nullable=True)  # JSON形式でファイル情報を保存
+    token_usage = Column(Text, nullable=True)  # JSON形式でトークン使用量を保存
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -31,6 +33,7 @@ class AgentTask(Base):
     status = Column(String, default='pending')
     prompt = Column(Text)
     result = Column(Text, nullable=True)
+    generated_files = Column(Text, nullable=True)  # JSON形式で生成ファイル情報を保存
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

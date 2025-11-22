@@ -19,7 +19,7 @@ def read_file(file_path: str) -> str:
     """
     try:
         # セキュリティ: 特定のディレクトリ内のみ許可（本番では要調整）
-        safe_base_dir = os.environ.get('AGENT_WORK_DIR', '/tmp/agent_workspace')
+        safe_base_dir = os.environ.get('AGENT_WORK_DIR', '/data/agent_workspace')
         abs_path = os.path.abspath(os.path.join(safe_base_dir, file_path))
         
         if not abs_path.startswith(safe_base_dir):
@@ -53,7 +53,7 @@ def write_file(input_str: str) -> str:
         file_path = file_path.strip()
         
         # セキュリティ: 特定のディレクトリ内のみ許可
-        safe_base_dir = os.environ.get('AGENT_WORK_DIR', '/tmp/agent_workspace')
+        safe_base_dir = os.environ.get('AGENT_WORK_DIR', '/data/agent_workspace')
         os.makedirs(safe_base_dir, exist_ok=True)
         abs_path = os.path.abspath(os.path.join(safe_base_dir, file_path))
         
@@ -80,9 +80,9 @@ def create_file_tools() -> list[Tool]:
     read_tool = Tool(
         name="read_file",
         description=(
-            "テキストファイルを読み込むツール。"
-            "ファイルパスを入力すると、その内容を返す。"
-            "例: data.txt"
+            "Use this tool to read the contents of a text file. "
+            "Input should be the file path (e.g., 'data.txt' or 'subfolder/file.txt'). "
+            "The tool will return the file contents as a string."
         ),
         func=read_file,
     )
@@ -90,9 +90,10 @@ def create_file_tools() -> list[Tool]:
     write_tool = Tool(
         name="write_file",
         description=(
-            "テキストファイルに書き込むツール。"
-            "入力形式: 'ファイルパス|||内容'"
-            "例: output.txt|||Hello, World!"
+            "Use this tool to write text content to a file. "
+            "Input format: 'filepath|||content' (use three pipe characters as separator). "
+            "Example: 'output.txt|||Hello, World!' will create a file named 'output.txt' with the content 'Hello, World!'. "
+            "The tool will create directories if they don't exist."
         ),
         func=write_file,
     )
