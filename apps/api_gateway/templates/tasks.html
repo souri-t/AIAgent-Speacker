@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>タスク一覧 - AI Assistant</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      
+      .header {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      
+      .header h1 {
+        color: #374151;
+        font-size: 28px;
+      }
+      
+      .header a {
+        color: #667eea;
+        text-decoration: none;
+        font-weight: 500;
+        transition: color 0.3s;
+      }
+      
+      .header a:hover {
+        color: #764ba2;
+      }
+      
+      .filters {
+        background: white;
+        border-radius: 12px;
+        padding: 16px 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      
+      .filters label {
+        color: #6b7280;
+        font-weight: 500;
+      }
+      
+      .filter-btn {
+        padding: 8px 16px;
+        border: 2px solid #e5e7eb;
+        background: white;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.3s;
+        color: #6b7280;
+      }
+      
+      .filter-btn:hover {
+        border-color: #667eea;
+        color: #667eea;
+      }
+      
+      .filter-btn.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-color: #667eea;
+        color: white;
+      }
+      
+      .tasks-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        gap: 20px;
+      }
+      
+      .task-card {
+        background: white;
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        transition: transform 0.3s, box-shadow 0.3s;
+        cursor: pointer;
+      }
+      
+      .task-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+      }
+      
+      .task-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        margin-bottom: 12px;
+      }
+      
+      .task-id {
+        font-weight: 600;
+        color: #374151;
+        font-size: 16px;
+      }
+      
+      .task-status {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      
+      .status-pending {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      
+      .status-running {
+        background: #dbeafe;
+        color: #1e40af;
+      }
+      
+      .status-done {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      
+      .status-failed {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      
+      .task-prompt {
+        color: #6b7280;
+        font-size: 14px;
+        line-height: 1.5;
+        margin-bottom: 12px;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      
+      .task-time {
+        color: #9ca3af;
+        font-size: 12px;
+      }
+      
+      .empty-state {
+        background: white;
+        border-radius: 12px;
+        padding: 60px 20px;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+      
+      .empty-state-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+      }
+      
+      .empty-state-text {
+        color: #6b7280;
+        font-size: 16px;
+      }
+      
+      .loading {
+        background: white;
+        border-radius: 12px;
+        padding: 40px;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+      
+      .loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #e5e7eb;
+        border-top-color: #667eea;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 16px;
+      }
+      
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      
+      .refresh-btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.3s;
+      }
+      
+      .refresh-btn:hover {
+        opacity: 0.9;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🤖 エージェントタスク一覧</h1>
+        <div style="display: flex; gap: 16px; align-items: center;">
+          <button class="refresh-btn" onclick="loadTasks()">🔄 更新</button>
+          <a href="/">← チャットに戻る</a>
+        </div>
+      </div>
+      
+      <div class="filters">
+        <label>フィルタ:</label>
+        <button class="filter-btn active" data-status="all">すべて</button>
+        <button class="filter-btn" data-status="pending">待機中</button>
+        <button class="filter-btn" data-status="running">実行中</button>
+        <button class="filter-btn" data-status="done">完了</button>
+        <button class="filter-btn" data-status="failed">失敗</button>
+      </div>
+      
+      <div id="tasks-container"></div>
+    </div>
+
+    <script>
+      let allTasks = [];
+      let currentFilter = 'all';
+      
+      // フィルタボタンのイベントリスナー
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFilter = btn.dataset.status;
+          renderTasks();
+        });
+      });
+      
+      async function loadTasks() {
+        const container = document.getElementById('tasks-container');
+        container.innerHTML = '<div class="loading"><div class="loading-spinner"></div><p>タスクを読み込んでいます...</p></div>';
+        
+        try {
+          const res = await fetch('/api/agent/tasks');
+          const data = await res.json();
+          allTasks = data.tasks || [];
+          renderTasks();
+        } catch (error) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-state-icon">⚠️</div>
+              <div class="empty-state-text">タスクの読み込みに失敗しました</div>
+            </div>
+          `;
+        }
+      }
+      
+      function renderTasks() {
+        const container = document.getElementById('tasks-container');
+        
+        let filteredTasks = allTasks;
+        if (currentFilter !== 'all') {
+          filteredTasks = allTasks.filter(task => task.status === currentFilter);
+        }
+        
+        if (filteredTasks.length === 0) {
+          const filterText = currentFilter === 'all' ? 'タスク' : `${getStatusText(currentFilter)}のタスク`;
+          container.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-state-icon">📭</div>
+              <div class="empty-state-text">${filterText}はまだありません</div>
+            </div>
+          `;
+          return;
+        }
+        
+        // 新しい順にソート
+        filteredTasks.sort((a, b) => b.id - a.id);
+        
+        container.innerHTML = `
+          <div class="tasks-grid">
+            ${filteredTasks.map(task => createTaskCard(task)).join('')}
+          </div>
+        `;
+        
+        // タスクカードのクリックイベント
+        document.querySelectorAll('.task-card').forEach(card => {
+          card.addEventListener('click', () => {
+            const taskId = card.dataset.taskId;
+            window.location.href = `/task/${taskId}`;
+          });
+        });
+      }
+      
+      function createTaskCard(task) {
+        return `
+          <div class="task-card" data-task-id="${task.id}">
+            <div class="task-header">
+              <div class="task-id">タスク #${task.id}</div>
+              <div class="task-status status-${task.status}">${getStatusText(task.status)}</div>
+            </div>
+            <div class="task-prompt">${escapeHtml(task.prompt || '(プロンプトなし)')}</div>
+            <div class="task-time">セッション: ${task.session_id}</div>
+          </div>
+        `;
+      }
+      
+      function getStatusText(status) {
+        const statusMap = {
+          'pending': '待機中',
+          'running': '実行中',
+          'done': '完了',
+          'failed': '失敗'
+        };
+        return statusMap[status] || status;
+      }
+      
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+      
+      // 初期読み込み
+      loadTasks();
+      
+      // 自動更新（10秒ごと）
+      setInterval(loadTasks, 10000);
+    </script>
+  </body>
+</html>

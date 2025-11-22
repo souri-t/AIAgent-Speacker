@@ -1,0 +1,65 @@
+version: '3.8'
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+  api-gateway:
+    build: ./apps/api_gateway
+    depends_on:
+      - redis
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=sqlite:////data/app.db
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+    ports:
+      - 5080:5000
+    volumes:
+      - ./data:/data
+      - ./apps:/app
+  dialog-svc:
+    build: ./apps/dialog_svc
+    depends_on:
+      - redis
+    environment:
+      - DATABASE_URL=sqlite:////data/app.db
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - MAX_HISTORY_COUNT=${MAX_HISTORY_COUNT:-20}
+    volumes:
+      - ./data:/data
+      - ./apps:/app
+    ports:
+      - 5001:5001
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+  agent-svc:
+    build: ./apps/agent_svc
+    depends_on:
+      - redis
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=sqlite:////data/app.db
+    volumes:
+      - ./data:/data
+      - ./apps:/app
+  audio-svc:
+    build: ./apps/audio_svc
+    depends_on:
+      - redis
+    ports:
+      - 5003:5003
+    volumes:
+      - ./apps:/app
+  # Optional services (audio-svc, sandbox) can be added later
+volumes:
+  redis-data:
+  data:
+    driver: local

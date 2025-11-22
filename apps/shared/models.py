@@ -1,0 +1,45 @@
+"""共有データモデル定義。
+
+全サービス(api_gateway, dialog_svc, agent_svc など)から参照される
+SQLAlchemy ORMモデルを集約するモジュール。
+"""
+
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.sql import func
+
+Base = declarative_base()
+
+
+class Message(Base):
+    """ユーザーとアシスタントのメッセージを保持するモデル。"""
+
+    __tablename__ = 'messages'
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String, index=True)
+    role = Column(String)  # user or assistant
+    text = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentTask(Base):
+    """エージェントタスクのメタ情報および最終結果を保持するモデル。"""
+
+    __tablename__ = 'agent_tasks'
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String, index=True)
+    status = Column(String, default='pending')
+    prompt = Column(Text)
+    result = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentTaskEvent(Base):
+    """エージェントタスクの進捗・ログイベントを保持するモデル。"""
+
+    __tablename__ = 'agent_task_events'
+    id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey('agent_tasks.id'))
+    event_type = Column(String)
+    detail = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>タスク詳細 - AI Assistant</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      
+      .container {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+      
+      .header {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+      
+      .header-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+      
+      .header h1 {
+        color: #374151;
+        font-size: 28px;
+      }
+      
+      .header a {
+        color: #667eea;
+        text-decoration: none;
+        font-weight: 500;
+        transition: color 0.3s;
+      }
+      
+      .header a:hover {
+        color: #764ba2;
+      }
+      
+      .task-meta {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      
+      .meta-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      
+      .meta-label {
+        color: #9ca3af;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      
+      .meta-value {
+        color: #374151;
+        font-size: 14px;
+      }
+      
+      .task-status {
+        padding: 6px 14px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        display: inline-block;
+      }
+      
+      .status-pending {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      
+      .status-running {
+        background: #dbeafe;
+        color: #1e40af;
+      }
+      
+      .status-done {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      
+      .status-failed {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      
+      .card {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+      
+      .card h2 {
+        color: #374151;
+        font-size: 18px;
+        margin-bottom: 16px;
+      }
+      
+      .prompt-text {
+        color: #6b7280;
+        font-size: 15px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+      
+      .result-text {
+        color: #374151;
+        font-size: 15px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        background: #f9fafb;
+        padding: 16px;
+        border-radius: 8px;
+      }
+      
+      .events-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      
+      .event-item {
+        display: flex;
+        gap: 12px;
+        padding: 12px;
+        background: #f9fafb;
+        border-radius: 8px;
+        border-left: 3px solid #e5e7eb;
+      }
+      
+      .event-item.event-step {
+        border-left-color: #3b82f6;
+      }
+      
+      .event-item.event-done {
+        border-left-color: #10b981;
+      }
+      
+      .event-item.event-error {
+        border-left-color: #ef4444;
+      }
+      
+      .event-icon {
+        font-size: 20px;
+        flex-shrink: 0;
+      }
+      
+      .event-content {
+        flex: 1;
+      }
+      
+      .event-type {
+        font-size: 12px;
+        font-weight: 600;
+        color: #6b7280;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      
+      .event-detail {
+        color: #374151;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      
+      .loading {
+        text-align: center;
+        padding: 40px;
+      }
+      
+      .loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid #e5e7eb;
+        border-top-color: #667eea;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 16px;
+      }
+      
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+      
+      .empty-events {
+        text-align: center;
+        padding: 40px;
+        color: #9ca3af;
+      }
+      
+      .live-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        background: #dbeafe;
+        border-radius: 12px;
+        font-size: 12px;
+        color: #1e40af;
+        font-weight: 600;
+      }
+      
+      .live-dot {
+        width: 8px;
+        height: 8px;
+        background: #3b82f6;
+        border-radius: 50%;
+        animation: pulse 2s infinite;
+      }
+      
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div class="header-top">
+          <h1 id="task-title">タスク詳細</h1>
+          <a href="/tasks">← タスク一覧に戻る</a>
+        </div>
+        <div class="task-meta" id="task-meta"></div>
+      </div>
+      
+      <div class="card">
+        <h2>プロンプト</h2>
+        <div class="prompt-text" id="task-prompt">読み込み中...</div>
+      </div>
+      
+      <div class="card" id="result-card" style="display: none;">
+        <h2>実行結果</h2>
+        <div class="result-text" id="task-result"></div>
+      </div>
+      
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="margin: 0;">実行ログ</h2>
+          <div id="live-indicator"></div>
+        </div>
+        <div class="events-list" id="events-list">
+          <div class="loading">
+            <div class="loading-spinner"></div>
+            <p>ログを読み込んでいます...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const taskId = window.location.pathname.split('/').pop();
+      let eventSource = null;
+      let events = [];
+      
+      async function loadTaskDetail() {
+        try {
+          const res = await fetch(`/api/agent/task/${taskId}`);
+          if (!res.ok) {
+            throw new Error('タスクが見つかりません');
+          }
+          
+          const data = await res.json();
+          const task = data.task;
+          
+          document.getElementById('task-title').textContent = `タスク #${task.id}`;
+          document.getElementById('task-prompt').textContent = task.prompt || '(プロンプトなし)';
+          
+          const statusClass = `status-${task.status}`;
+          const statusText = getStatusText(task.status);
+          
+          document.getElementById('task-meta').innerHTML = `
+            <div class="meta-item">
+              <div class="meta-label">ステータス</div>
+              <div><span class="task-status ${statusClass}">${statusText}</span></div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">セッションID</div>
+              <div class="meta-value">${task.session_id}</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-label">タスクID</div>
+              <div class="meta-value">#${task.id}</div>
+            </div>
+          `;
+          
+          if (task.result) {
+            document.getElementById('result-card').style.display = 'block';
+            document.getElementById('task-result').textContent = task.result;
+          }
+          
+          // 初期イベント表示
+          events = data.events || [];
+          renderEvents();
+          
+          // ストリーミング開始
+          if (task.status === 'pending' || task.status === 'running') {
+            startEventStream();
+          }
+        } catch (error) {
+          document.getElementById('task-prompt').textContent = 'エラー: ' + error.message;
+        }
+      }
+      
+      function startEventStream() {
+        document.getElementById('live-indicator').innerHTML = `
+          <div class="live-indicator">
+            <div class="live-dot"></div>
+            ライブ更新中
+          </div>
+        `;
+        
+        eventSource = new EventSource(`/api/agent/task/${taskId}/stream`);
+        
+        eventSource.addEventListener('step', (e) => {
+          addEvent({ event_type: 'step', detail: e.data });
+        });
+        
+        eventSource.addEventListener('done', (e) => {
+          addEvent({ event_type: 'done', detail: e.data });
+          stopEventStream();
+          // タスク詳細を再読み込み（結果表示のため）
+          setTimeout(loadTaskDetail, 500);
+        });
+        
+        eventSource.addEventListener('error', (e) => {
+          addEvent({ event_type: 'error', detail: e.data });
+          stopEventStream();
+        });
+        
+        eventSource.onerror = () => {
+          console.log('EventSource connection error');
+        };
+      }
+      
+      function stopEventStream() {
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        document.getElementById('live-indicator').innerHTML = '';
+      }
+      
+      function addEvent(event) {
+        events.push(event);
+        renderEvents();
+      }
+      
+      function renderEvents() {
+        const container = document.getElementById('events-list');
+        
+        if (events.length === 0) {
+          container.innerHTML = '<div class="empty-events">まだログがありません</div>';
+          return;
+        }
+        
+        container.innerHTML = events.map((event, index) => {
+          const icon = getEventIcon(event.event_type);
+          return `
+            <div class="event-item event-${event.event_type}">
+              <div class="event-icon">${icon}</div>
+              <div class="event-content">
+                <div class="event-type">${event.event_type}</div>
+                <div class="event-detail">${escapeHtml(event.detail)}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      
+      function getEventIcon(eventType) {
+        const iconMap = {
+          'step': '⚙️',
+          'done': '✅',
+          'error': '❌'
+        };
+        return iconMap[eventType] || '📝';
+      }
+      
+      function getStatusText(status) {
+        const statusMap = {
+          'pending': '待機中',
+          'running': '実行中',
+          'done': '完了',
+          'failed': '失敗'
+        };
+        return statusMap[status] || status;
+      }
+      
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+      
+      // 初期読み込み
+      loadTaskDetail();
+      
+      // ページを離れるときにEventSourceをクローズ
+      window.addEventListener('beforeunload', stopEventStream);
+    </script>
+  </body>
+</html>
