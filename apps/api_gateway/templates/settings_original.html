@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>設定 - AI Assistant</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+      
+      .container {
+        max-width: 800px;
+        margin: 0 auto;
+      }
+      
+      .header {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      
+      .header h1 {
+        color: #374151;
+        font-size: 28px;
+      }
+      
+      .nav-links {
+        display: flex;
+        gap: 16px;
+      }
+      
+      .nav-link {
+        color: #667eea;
+        text-decoration: none;
+        font-weight: 500;
+        transition: color 0.3s;
+      }
+      
+      .nav-link:hover {
+        color: #764ba2;
+      }
+      
+      .card {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      }
+      
+      .card h2 {
+        color: #374151;
+        font-size: 20px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid #e5e7eb;
+      }
+      
+      .form-group {
+        margin-bottom: 20px;
+      }
+      
+      .form-group label {
+        display: block;
+        color: #374151;
+        font-weight: 500;
+        margin-bottom: 8px;
+      }
+      
+      .form-help {
+        display: block;
+        color: #6b7280;
+        font-size: 13px;
+        margin-top: 4px;
+      }
+      
+      .form-group input[type="text"],
+      .form-group input[type="number"],
+      .form-group textarea,
+      .form-group select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        font-size: 14px;
+        font-family: inherit;
+        transition: border-color 0.3s;
+      }
+      
+      .form-group input:focus,
+      .form-group textarea:focus,
+      .form-group select:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+      
+      .form-group textarea {
+        min-height: 120px;
+        resize: vertical;
+        font-family: 'Monaco', 'Menlo', monospace;
+      }
+      
+      .slider-container {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      
+      .slider {
+        flex: 1;
+        height: 6px;
+        border-radius: 3px;
+        background: #e5e7eb;
+        outline: none;
+        -webkit-appearance: none;
+      }
+      
+      .slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #667eea;
+        cursor: pointer;
+      }
+      
+      .slider::-moz-range-thumb {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #667eea;
+        cursor: pointer;
+        border: none;
+      }
+      
+      .slider-value {
+        min-width: 50px;
+        text-align: center;
+        font-weight: 500;
+        color: #374151;
+      }
+      
+      .button-group {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+      }
+      
+      .btn {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+      
+      .btn-primary {
+        background: #667eea;
+        color: white;
+      }
+      
+      .btn-primary:hover {
+        background: #5568d3;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+      }
+      
+      .btn-secondary {
+        background: #e5e7eb;
+        color: #374151;
+      }
+      
+      .btn-secondary:hover {
+        background: #d1d5db;
+      }
+      
+      .alert {
+        padding: 12px 16px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        font-size: 14px;
+      }
+      
+      .alert-success {
+        background: #d1fae5;
+        color: #065f46;
+        border: 1px solid #6ee7b7;
+      }
+      
+      .alert-error {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+      }
+      
+      .preset-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      
+      .preset-btn {
+        padding: 6px 12px;
+        border: 1px solid #d1d5db;
+        border-radius: 4px;
+        background: white;
+        color: #374151;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      
+      .preset-btn:hover {
+        border-color: #667eea;
+        color: #667eea;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>⚙️ 設定</h1>
+        <div class="nav-links">
+          <a href="/" class="nav-link">🏠 チャット</a>
+          <a href="/sessions" class="nav-link">💬 会話一覧</a>
+          <a href="/tasks" class="nav-link">📋 タスク一覧</a>
+        </div>
+      </div>
+      
+      <div id="alert-container"></div>
+      
+      <div class="card">
+        <h2>LLMパラメータ設定</h2>
+        
+        <div class="form-group">
+          <label for="temperature">Temperature (創造性)</label>
+          <div class="slider-container">
+            <input type="range" id="temperature" class="slider" min="0" max="2" step="0.1" value="0.7">
+            <span class="slider-value" id="temperature-value">0.7</span>
+          </div>
+          <span class="form-help">
+            低い値(0.1-0.5): より決定的で一貫性のある応答<br>
+            中程度(0.6-0.9): バランスの取れた応答<br>
+            高い値(1.0-2.0): より創造的で多様な応答
+          </span>
+        </div>
+        
+        <div class="form-group">
+          <label for="max_tokens">Max Tokens (最大トークン数)</label>
+          <input type="number" id="max_tokens" min="100" max="4000" step="100" value="1000">
+          <span class="form-help">
+            応答の最大長を制限します（目安: 1トークン≈0.75単語、日本語は1文字≈2-3トークン）
+          </span>
+        </div>
+        
+        <div class="form-group">
+          <label for="top_p">Top P (多様性)</label>
+          <div class="slider-container">
+            <input type="range" id="top_p" class="slider" min="0" max="1" step="0.05" value="1">
+            <span class="slider-value" id="top_p-value">1.0</span>
+          </div>
+          <span class="form-help">
+            確率質量の累積閾値。低い値ほど確実性の高い選択肢のみを使用
+          </span>
+        </div>
+      </div>
+      
+      <div class="card">
+        <h2>システムプロンプト</h2>
+        
+        <div class="preset-buttons">
+          <button class="preset-btn" onclick="loadPreset('default')">デフォルト</button>
+          <button class="preset-btn" onclick="loadPreset('concise')">簡潔な回答</button>
+          <button class="preset-btn" onclick="loadPreset('detailed')">詳細な説明</button>
+          <button class="preset-btn" onclick="loadPreset('creative')">創造的</button>
+          <button class="preset-btn" onclick="loadPreset('professional')">ビジネス</button>
+        </div>
+        
+        <div class="form-group">
+          <label for="system_prompt">カスタムプロンプト</label>
+          <textarea id="system_prompt" placeholder="AIの振る舞いを指定するプロンプトを入力..."></textarea>
+          <span class="form-help">
+            システムプロンプトはAIの性格や振る舞いを定義します。空欄の場合はデフォルトが使用されます。
+          </span>
+        </div>
+      </div>
+      
+      <div class="card">
+        <h2>会話履歴設定</h2>
+        
+        <div class="form-group">
+          <label for="max_history">保持する会話履歴数</label>
+          <input type="number" id="max_history" min="5" max="100" step="5" value="20">
+          <span class="form-help">
+            LLMに送信する過去の会話メッセージ数（デフォルト: 20）
+          </span>
+        </div>
+      </div>
+      
+      <div class="button-group">
+        <button class="btn btn-primary" onclick="saveSettings()">💾 設定を保存</button>
+        <button class="btn btn-secondary" onclick="resetSettings()">🔄 デフォルトに戻す</button>
+      </div>
+    </div>
+    
+    <script>
+      // プリセット定義
+      const presets = {
+        default: 'あなたは親切で知識豊富なAIアシスタントです。質問に対して正確で有用な情報を提供してください。',
+        concise: 'あなたは簡潔な回答を心がけるAIアシスタントです。要点を押さえた短い回答を提供してください。箇条書きを活用してください。',
+        detailed: 'あなたは詳細な説明を提供するAIアシスタントです。概念を丁寧に説明し、例を交えながら分かりやすく教えてください。',
+        creative: 'あなたは創造的で柔軟な思考を持つAIアシスタントです。斬新なアイデアや別の視点からの提案を積極的に行ってください。',
+        professional: 'あなたはビジネス向けの専門的なAIアシスタントです。フォーマルで正確な言葉遣いを心がけ、実用的な提案を行ってください。'
+      };
+      
+      // スライダーの値表示を更新
+      document.getElementById('temperature').addEventListener('input', function(e) {
+        document.getElementById('temperature-value').textContent = e.target.value;
+      });
+      
+      document.getElementById('top_p').addEventListener('input', function(e) {
+        document.getElementById('top_p-value').textContent = parseFloat(e.target.value).toFixed(2);
+      });
+      
+      // プリセット読み込み
+      function loadPreset(presetName) {
+        document.getElementById('system_prompt').value = presets[presetName];
+      }
+      
+      // 設定を読み込み
+      function loadSettings() {
+        const settings = JSON.parse(localStorage.getItem('aiSettings') || '{}');
+        
+        if (settings.temperature !== undefined) {
+          document.getElementById('temperature').value = settings.temperature;
+          document.getElementById('temperature-value').textContent = settings.temperature;
+        }
+        
+        if (settings.max_tokens !== undefined) {
+          document.getElementById('max_tokens').value = settings.max_tokens;
+        }
+        
+        if (settings.top_p !== undefined) {
+          document.getElementById('top_p').value = settings.top_p;
+          document.getElementById('top_p-value').textContent = parseFloat(settings.top_p).toFixed(2);
+        }
+        
+        if (settings.system_prompt !== undefined) {
+          document.getElementById('system_prompt').value = settings.system_prompt;
+        }
+        
+        if (settings.max_history !== undefined) {
+          document.getElementById('max_history').value = settings.max_history;
+        }
+      }
+      
+      // 設定を保存
+      async function saveSettings() {
+        const settings = {
+          temperature: parseFloat(document.getElementById('temperature').value),
+          max_tokens: parseInt(document.getElementById('max_tokens').value),
+          top_p: parseFloat(document.getElementById('top_p').value),
+          system_prompt: document.getElementById('system_prompt').value,
+          max_history: parseInt(document.getElementById('max_history').value)
+        };
+        
+        // LocalStorageに保存
+        localStorage.setItem('aiSettings', JSON.stringify(settings));
+        
+        // サーバーにも保存（オプション）
+        try {
+          const res = await fetch('/api/settings', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(settings)
+          });
+          
+          if (res.ok) {
+            showAlert('設定を保存しました', 'success');
+          } else {
+            showAlert('設定の保存に失敗しました（ローカルには保存されています）', 'error');
+          }
+        } catch (error) {
+          showAlert('設定の保存に失敗しました（ローカルには保存されています）', 'error');
+        }
+      }
+      
+      // デフォルトに戻す
+      function resetSettings() {
+        if (confirm('設定をデフォルトに戻しますか？')) {
+          localStorage.removeItem('aiSettings');
+          document.getElementById('temperature').value = 0.7;
+          document.getElementById('temperature-value').textContent = '0.7';
+          document.getElementById('max_tokens').value = 1000;
+          document.getElementById('top_p').value = 1;
+          document.getElementById('top_p-value').textContent = '1.0';
+          document.getElementById('system_prompt').value = '';
+          document.getElementById('max_history').value = 20;
+          
+          showAlert('設定をデフォルトに戻しました', 'success');
+        }
+      }
+      
+      // アラート表示
+      function showAlert(message, type) {
+        const alertContainer = document.getElementById('alert-container');
+        const alertClass = type === 'success' ? 'alert-success' : 'alert-error';
+        
+        alertContainer.innerHTML = `
+          <div class="alert ${alertClass}">
+            ${message}
+          </div>
+        `;
+        
+        setTimeout(() => {
+          alertContainer.innerHTML = '';
+        }, 3000);
+      }
+      
+      // ページ読み込み時に設定を復元
+      loadSettings();
+    </script>
+  </body>
+</html>

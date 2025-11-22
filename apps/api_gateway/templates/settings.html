@@ -4,324 +4,156 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>設定 - AI Assistant</title>
-    <style>
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-      
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        min-height: 100vh;
-        padding: 20px;
-      }
-      
-      .container {
-        max-width: 800px;
-        margin: 0 auto;
-      }
-      
-      .header {
-        background: white;
-        border-radius: 12px;
-        padding: 24px;
-        margin-bottom: 20px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      
-      .header h1 {
-        color: #374151;
-        font-size: 28px;
-      }
-      
-      .nav-links {
-        display: flex;
-        gap: 16px;
-      }
-      
-      .nav-link {
-        color: #667eea;
-        text-decoration: none;
-        font-weight: 500;
-        transition: color 0.3s;
-      }
-      
-      .nav-link:hover {
-        color: #764ba2;
-      }
-      
-      .card {
-        background: white;
-        border-radius: 12px;
-        padding: 24px;
-        margin-bottom: 20px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-      }
-      
-      .card h2 {
-        color: #374151;
-        font-size: 20px;
-        margin-bottom: 16px;
-        padding-bottom: 12px;
-        border-bottom: 2px solid #e5e7eb;
-      }
-      
-      .form-group {
-        margin-bottom: 20px;
-      }
-      
-      .form-group label {
-        display: block;
-        color: #374151;
-        font-weight: 500;
-        margin-bottom: 8px;
-      }
-      
-      .form-help {
-        display: block;
-        color: #6b7280;
-        font-size: 13px;
-        margin-top: 4px;
-      }
-      
-      .form-group input[type="text"],
-      .form-group input[type="number"],
-      .form-group textarea,
-      .form-group select {
-        width: 100%;
-        padding: 10px 12px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
-        font-size: 14px;
-        font-family: inherit;
-        transition: border-color 0.3s;
-      }
-      
-      .form-group input:focus,
-      .form-group textarea:focus,
-      .form-group select:focus {
-        outline: none;
-        border-color: #667eea;
-      }
-      
-      .form-group textarea {
-        min-height: 120px;
-        resize: vertical;
-        font-family: 'Monaco', 'Menlo', monospace;
-      }
-      
-      .slider-container {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      
-      .slider {
-        flex: 1;
-        height: 6px;
-        border-radius: 3px;
-        background: #e5e7eb;
-        outline: none;
-        -webkit-appearance: none;
-      }
-      
-      .slider::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        background: #667eea;
-        cursor: pointer;
-      }
-      
-      .slider::-moz-range-thumb {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        background: #667eea;
-        cursor: pointer;
-        border: none;
-      }
-      
-      .slider-value {
-        min-width: 50px;
-        text-align: center;
-        font-weight: 500;
-        color: #374151;
-      }
-      
-      .button-group {
-        display: flex;
-        gap: 12px;
-        margin-top: 24px;
-      }
-      
-      .btn {
-        padding: 12px 24px;
-        border: none;
-        border-radius: 6px;
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.3s;
-      }
-      
-      .btn-primary {
-        background: #667eea;
-        color: white;
-      }
-      
-      .btn-primary:hover {
-        background: #5568d3;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
-      }
-      
-      .btn-secondary {
-        background: #e5e7eb;
-        color: #374151;
-      }
-      
-      .btn-secondary:hover {
-        background: #d1d5db;
-      }
-      
-      .alert {
-        padding: 12px 16px;
-        border-radius: 6px;
-        margin-bottom: 20px;
-        font-size: 14px;
-      }
-      
-      .alert-success {
-        background: #d1fae5;
-        color: #065f46;
-        border: 1px solid #6ee7b7;
-      }
-      
-      .alert-error {
-        background: #fee2e2;
-        color: #991b1b;
-        border: 1px solid #fca5a5;
-      }
-      
-      .preset-buttons {
-        display: flex;
-        gap: 8px;
-        margin-top: 8px;
-        flex-wrap: wrap;
-      }
-      
-      .preset-btn {
-        padding: 6px 12px;
-        border: 1px solid #d1d5db;
-        border-radius: 4px;
-        background: white;
-        color: #374151;
-        font-size: 13px;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-      
-      .preset-btn:hover {
-        border-color: #667eea;
-        color: #667eea;
-      }
-    </style>
+    
+    <!-- Tailwind CSS + Flowbite -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.css" rel="stylesheet" />
   </head>
-  <body>
-    <div class="container">
-      <div class="header">
-        <h1>⚙️ 設定</h1>
-        <div class="nav-links">
-          <a href="/" class="nav-link">🏠 チャット</a>
-          <a href="/sessions" class="nav-link">💬 会話一覧</a>
-          <a href="/tasks" class="nav-link">📋 タスク一覧</a>
+  
+  <body class="bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 min-h-screen p-6">
+    <div class="max-w-4xl mx-auto">
+      
+      <!-- Header -->
+      <div class="bg-white rounded-2xl shadow-xl p-6 mb-6">
+        <div class="flex items-center justify-between">
+          <h1 class="text-3xl font-bold text-gray-800">⚙️ 設定</h1>
+          
+          <nav class="flex gap-3">
+            <a href="/" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-lg transition font-medium">
+              🏠 チャット
+            </a>
+            <a href="/sessions" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition font-medium">
+              💬 会話一覧
+            </a>
+            <a href="/tasks" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition font-medium">
+              📋 タスク一覧
+            </a>
+          </nav>
         </div>
       </div>
       
-      <div id="alert-container"></div>
+      <!-- Alert Container -->
+      <div id="alert-container" class="mb-6"></div>
       
-      <div class="card">
-        <h2>LLMパラメータ設定</h2>
+      <!-- LLM Parameters Card -->
+      <div class="bg-white rounded-2xl shadow-xl p-6 mb-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 pb-4 border-b-2 border-gray-200">
+          🤖 LLMパラメータ設定
+        </h2>
         
-        <div class="form-group">
-          <label for="temperature">Temperature (創造性)</label>
-          <div class="slider-container">
-            <input type="range" id="temperature" class="slider" min="0" max="2" step="0.1" value="0.7">
-            <span class="slider-value" id="temperature-value">0.7</span>
+        <!-- Temperature -->
+        <div class="mb-6">
+          <label for="temperature" class="block text-sm font-semibold text-gray-700 mb-2">
+            Temperature (創造性)
+          </label>
+          <div class="flex items-center gap-4">
+            <input type="range" id="temperature" min="0" max="2" step="0.1" value="0.7"
+              class="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+            <span id="temperature-value" class="min-w-[3rem] text-center font-mono font-semibold text-gray-700">0.7</span>
           </div>
-          <span class="form-help">
-            低い値(0.1-0.5): より決定的で一貫性のある応答<br>
-            中程度(0.6-0.9): バランスの取れた応答<br>
-            高い値(1.0-2.0): より創造的で多様な応答
-          </span>
+          <p class="mt-2 text-sm text-gray-500">
+            <span class="block">• 低い値(0.1-0.5): より決定的で一貫性のある応答</span>
+            <span class="block">• 中程度(0.6-0.9): バランスの取れた応答</span>
+            <span class="block">• 高い値(1.0-2.0): より創造的で多様な応答</span>
+          </p>
         </div>
         
-        <div class="form-group">
-          <label for="max_tokens">Max Tokens (最大トークン数)</label>
-          <input type="number" id="max_tokens" min="100" max="4000" step="100" value="1000">
-          <span class="form-help">
+        <!-- Max Tokens -->
+        <div class="mb-6">
+          <label for="max_tokens" class="block text-sm font-semibold text-gray-700 mb-2">
+            Max Tokens (最大トークン数)
+          </label>
+          <input type="number" id="max_tokens" min="100" max="4000" step="100" value="1000"
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <p class="mt-2 text-sm text-gray-500">
             応答の最大長を制限します（目安: 1トークン≈0.75単語、日本語は1文字≈2-3トークン）
-          </span>
+          </p>
         </div>
         
-        <div class="form-group">
-          <label for="top_p">Top P (多様性)</label>
-          <div class="slider-container">
-            <input type="range" id="top_p" class="slider" min="0" max="1" step="0.05" value="1">
-            <span class="slider-value" id="top_p-value">1.0</span>
+        <!-- Top P -->
+        <div class="mb-6">
+          <label for="top_p" class="block text-sm font-semibold text-gray-700 mb-2">
+            Top P (多様性)
+          </label>
+          <div class="flex items-center gap-4">
+            <input type="range" id="top_p" min="0" max="1" step="0.05" value="1"
+              class="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+            <span id="top_p-value" class="min-w-[3rem] text-center font-mono font-semibold text-gray-700">1.0</span>
           </div>
-          <span class="form-help">
+          <p class="mt-2 text-sm text-gray-500">
             確率質量の累積閾値。低い値ほど確実性の高い選択肢のみを使用
-          </span>
+          </p>
         </div>
       </div>
       
-      <div class="card">
-        <h2>システムプロンプト</h2>
+      <!-- System Prompt Card -->
+      <div class="bg-white rounded-2xl shadow-xl p-6 mb-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 pb-4 border-b-2 border-gray-200">
+          📝 システムプロンプト
+        </h2>
         
-        <div class="preset-buttons">
-          <button class="preset-btn" onclick="loadPreset('default')">デフォルト</button>
-          <button class="preset-btn" onclick="loadPreset('concise')">簡潔な回答</button>
-          <button class="preset-btn" onclick="loadPreset('detailed')">詳細な説明</button>
-          <button class="preset-btn" onclick="loadPreset('creative')">創造的</button>
-          <button class="preset-btn" onclick="loadPreset('professional')">ビジネス</button>
+        <!-- Presets -->
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button onclick="loadPreset('default')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            デフォルト
+          </button>
+          <button onclick="loadPreset('concise')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            簡潔な回答
+          </button>
+          <button onclick="loadPreset('detailed')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            詳細な説明
+          </button>
+          <button onclick="loadPreset('creative')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            創造的
+          </button>
+          <button onclick="loadPreset('professional')" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+            ビジネス
+          </button>
         </div>
         
-        <div class="form-group">
-          <label for="system_prompt">カスタムプロンプト</label>
-          <textarea id="system_prompt" placeholder="AIの振る舞いを指定するプロンプトを入力..."></textarea>
-          <span class="form-help">
+        <!-- Custom Prompt -->
+        <div>
+          <label for="system_prompt" class="block text-sm font-semibold text-gray-700 mb-2">
+            カスタムプロンプト
+          </label>
+          <textarea id="system_prompt" rows="6" placeholder="AIの振る舞いを指定するプロンプトを入力..."
+            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm resize-vertical"></textarea>
+          <p class="mt-2 text-sm text-gray-500">
             システムプロンプトはAIの性格や振る舞いを定義します。空欄の場合はデフォルトが使用されます。
-          </span>
+          </p>
         </div>
       </div>
       
-      <div class="card">
-        <h2>会話履歴設定</h2>
+      <!-- History Settings Card -->
+      <div class="bg-white rounded-2xl shadow-xl p-6 mb-6">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 pb-4 border-b-2 border-gray-200">
+          💾 会話履歴設定
+        </h2>
         
-        <div class="form-group">
-          <label for="max_history">保持する会話履歴数</label>
-          <input type="number" id="max_history" min="5" max="100" step="5" value="20">
-          <span class="form-help">
+        <div>
+          <label for="max_history" class="block text-sm font-semibold text-gray-700 mb-2">
+            保持する会話履歴数
+          </label>
+          <input type="number" id="max_history" min="5" max="100" step="5" value="20"
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <p class="mt-2 text-sm text-gray-500">
             LLMに送信する過去の会話メッセージ数（デフォルト: 20）
-          </span>
+          </p>
         </div>
       </div>
       
-      <div class="button-group">
-        <button class="btn btn-primary" onclick="saveSettings()">💾 設定を保存</button>
-        <button class="btn btn-secondary" onclick="resetSettings()">🔄 デフォルトに戻す</button>
+      <!-- Action Buttons -->
+      <div class="flex gap-4">
+        <button onclick="saveSettings()" class="flex-1 px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold rounded-lg transition shadow-lg hover:shadow-xl">
+          💾 設定を保存
+        </button>
+        <button onclick="resetSettings()" class="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-lg transition">
+          🔄 デフォルトに戻す
+        </button>
       </div>
     </div>
     
+    <script src="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.js"></script>
     <script>
       // プリセット定義
       const presets = {
@@ -383,10 +215,8 @@
           max_history: parseInt(document.getElementById('max_history').value)
         };
         
-        // LocalStorageに保存
         localStorage.setItem('aiSettings', JSON.stringify(settings));
         
-        // サーバーにも保存（オプション）
         try {
           const res = await fetch('/api/settings', {
             method: 'POST',
@@ -423,11 +253,11 @@
       // アラート表示
       function showAlert(message, type) {
         const alertContainer = document.getElementById('alert-container');
-        const alertClass = type === 'success' ? 'alert-success' : 'alert-error';
+        const bgColor = type === 'success' ? 'bg-green-100 border-green-400 text-green-700' : 'bg-red-100 border-red-400 text-red-700';
         
         alertContainer.innerHTML = `
-          <div class="alert ${alertClass}">
-            ${message}
+          <div class="${bgColor} border-l-4 p-4 rounded-lg shadow-md" role="alert">
+            <p class="font-medium">${message}</p>
           </div>
         `;
         
