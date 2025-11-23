@@ -135,18 +135,36 @@
                 <p class="mt-1 text-xs text-gray-500">音声合成の言語設定</p>
               </div>
               
-              <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+              <div class="bg-green-50 border border-green-200 rounded-lg p-4">
                 <div class="flex items-start">
-                  <svg class="w-5 h-5 text-yellow-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                  <svg class="w-5 h-5 text-green-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                   </svg>
                   <div>
-                    <h4 class="text-sm font-medium text-yellow-800 mb-1">⚠️ 注意事項</h4>
-                    <ul class="text-xs text-yellow-700 space-y-1 list-disc list-inside">
-                      <li>ウェイクワードとTTS言語の変更は環境変数の更新が必要です</li>
-                      <li>現在はブラウザからの設定変更は未実装です（将来対応予定）</li>
-                      <li>.envファイルで PORCUPINE_KEYWORD と TTS_LANGUAGE を設定してください</li>
+                    <h4 class="text-sm font-medium text-green-800 mb-1">✓ 設定の保存について</h4>
+                    <ul class="text-xs text-green-700 space-y-1 list-disc list-inside">
+                      <li>音声設定は自動的に保存され、再起動後も維持されます</li>
+                      <li>ウェイクワードの変更は常駐モードの再起動が必要です</li>
+                      <li>TTS言語の変更は即座に反映されます</li>
                     </ul>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <div class="flex items-start">
+                  <svg class="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <div>
+                    <h4 class="text-sm font-medium text-blue-800 mb-1">💡 ハイブリッドモード</h4>
+                    <p class="text-xs text-blue-700 mb-2">このシステムは2つの動作モードをサポートしています：</p>
+                    <ul class="text-xs text-blue-700 space-y-1 list-disc list-inside ml-2">
+                      <li><strong>サーバーモード（Raspberry Pi）</strong>: PyAudioを使用し、サーバーのマイクで常時監視</li>
+                      <li><strong>ブラウザモード（Web）</strong>: Porcupine Web SDKを使用し、ブラウザのマイクで監視</li>
+                    </ul>
+                    <p class="text-xs text-blue-700 mt-2">システムは起動時に自動的に最適なモードを選択します。</p>
+                    <p class="text-xs text-blue-600 mt-2 font-medium">⚠️ ブラウザモードを使用するには、Porcupineアクセスキーが必要です（<a href="https://console.picovoice.ai/" target="_blank" class="underline">無料取得可能</a>）</p>
                   </div>
                 </div>
               </div>
@@ -168,6 +186,8 @@
   <script src="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.js"></script>
   <script>
     const DEFAULT_SETTINGS = {temperature: 1.3, max_tokens: 1000, top_p: 1.0, max_history: 25, system_prompt: ''};
+    const DEFAULT_VOICE_SETTINGS = {wake_word: 'jarvis', sensitivity: 0.5, tts_language: 'ja'};
+    
     async function loadSettings() {
       try {
         const res = await fetch('/api/llm/settings');
@@ -180,8 +200,29 @@
       } catch (error) {
         console.error('設定の読み込みに失敗:', error);
       }
+      
+      // Load voice assistant settings
+      try {
+        const res = await fetch('/api/wake-word/config');
+        const config = await res.json();
+        if (config.keyword) {
+          document.getElementById('wake_word').value = config.keyword.toLowerCase();
+        }
+        if (config.sensitivity !== undefined) {
+          const sensitivity = config.sensitivity;
+          document.getElementById('sensitivity').value = sensitivity;
+          document.getElementById('sensitivity-value').textContent = '(' + sensitivity + ')';
+        }
+        if (config.tts_language) {
+          document.getElementById('tts_language').value = config.tts_language;
+        }
+      } catch (error) {
+        console.error('音声設定の読み込みに失敗:', error);
+      }
     }
+    
     async function saveSettings() {
+      // Save LLM settings
       const settings = {
         temperature: parseFloat(document.getElementById('temperature').value),
         max_tokens: parseInt(document.getElementById('max_tokens').value),
@@ -189,9 +230,38 @@
         max_history: parseInt(document.getElementById('max_history').value),
         system_prompt: document.getElementById('system_prompt').value
       };
+      
+      // Save voice assistant settings
+      const voiceSettings = {
+        wake_word: document.getElementById('wake_word').value,
+        sensitivity: parseFloat(document.getElementById('sensitivity').value),
+        tts_language: document.getElementById('tts_language').value
+      };
+      
       try {
-        const res = await fetch('/api/llm/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(settings)});
-        if (res.ok) {showStatus('✓ 保存しました', 'success');} else {showStatus('✗ 保存に失敗しました', 'error');}
+        // Save LLM settings
+        const llmRes = await fetch('/api/llm/settings', {
+          method: 'POST', 
+          headers: {'Content-Type': 'application/json'}, 
+          body: JSON.stringify(settings)
+        });
+        
+        // Save voice settings
+        const voiceRes = await fetch('/api/wake-word/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            keyword: voiceSettings.wake_word,
+            sensitivity: voiceSettings.sensitivity,
+            tts_language: voiceSettings.tts_language
+          })
+        });
+        
+        if (llmRes.ok && voiceRes.ok) {
+          showStatus('✓ すべての設定を保存しました', 'success');
+        } else {
+          showStatus('✗ 一部の設定の保存に失敗しました', 'error');
+        }
       } catch (error) {
         console.error('設定の保存に失敗:', error);
         showStatus('✗ 保存に失敗しました', 'error');
@@ -199,11 +269,19 @@
     }
     function resetToDefaults() {
       if (confirm('設定をデフォルト値に戻しますか？')) {
+        // Reset LLM settings
         document.getElementById('temperature').value = DEFAULT_SETTINGS.temperature;
         document.getElementById('max_tokens').value = DEFAULT_SETTINGS.max_tokens;
         document.getElementById('top_p').value = DEFAULT_SETTINGS.top_p;
         document.getElementById('max_history').value = DEFAULT_SETTINGS.max_history;
         document.getElementById('system_prompt').value = DEFAULT_SETTINGS.system_prompt;
+        
+        // Reset voice assistant settings
+        document.getElementById('wake_word').value = DEFAULT_VOICE_SETTINGS.wake_word;
+        document.getElementById('sensitivity').value = DEFAULT_VOICE_SETTINGS.sensitivity;
+        document.getElementById('sensitivity-value').textContent = '(' + DEFAULT_VOICE_SETTINGS.sensitivity + ')';
+        document.getElementById('tts_language').value = DEFAULT_VOICE_SETTINGS.tts_language;
+        
         showStatus('デフォルト値に戻しました', 'info');
       }
     }

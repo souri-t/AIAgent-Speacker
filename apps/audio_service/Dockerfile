@@ -7,6 +7,10 @@ RUN apt-get update && apt-get install -y \
     alsa-utils \
     ffmpeg \
     wget \
+    unzip \
+    gcc \
+    g++ \
+    make \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

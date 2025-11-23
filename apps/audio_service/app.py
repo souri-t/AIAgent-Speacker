@@ -11,19 +11,89 @@ from flask import Flask, request, jsonify, send_file
 import os
 import logging
 import tempfile
+import json
 
-from stt import get_stt_engine
-from tts import get_tts_engine
-from state_machine import get_voice_assistant_state
+from .stt import get_stt_engine
+from .tts import TTSEngine
+from .state_machine import get_voice_assistant_state
 
 # ロギング設定
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# アプリケーション設定
 app = Flask(__name__)
+
+# Config file path
+CONFIG_FILE = '/data/audio_config.json'
+
+# Global TTS engine instance
+_tts_engine = None
+
+
+def load_audio_config():
+    """Load saved audio config from JSON file."""
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r') as f:
+                return json.load(f)
+        except Exception as e:
+            logger.error(f"Error loading audio config: {e}")
+    return {}
+
+
+def save_audio_config(config):
+    """Save audio config to JSON file."""
+    try:
+        os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+        with open(CONFIG_FILE, 'w') as f:
+            json.dump(config, f, indent=2)
+        return True
+    except Exception as e:
+        logger.error(f"Error saving audio config: {e}")
+        return False
+
+
+def get_tts_engine_with_config():
+    """Get TTS engine instance using saved configuration."""
+    global _tts_engine
+    
+    if _tts_engine is None:
+        # Load saved config
+        saved_config = load_audio_config()
+        tts_language = saved_config.get('tts_language', os.getenv('TTS_LANGUAGE', 'ja'))
+        
+        # Initialize TTS engine with saved language
+        from .config import TTS_SLOW, TTS_OUTPUT_DIR
+        _tts_engine = TTSEngine(
+            language=tts_language,
+            slow=TTS_SLOW,
+            output_dir=TTS_OUTPUT_DIR
+        )
+        logger.info(f"TTS engine initialized with language: {tts_language}")
+    
+    return _tts_engine
+
+def load_audio_config():
+    """音声設定をファイルから読み込む。"""
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r') as f:
+                return json.load(f)
+        except Exception as e:
+            logger.error(f"Failed to load config: {e}")
+    return {}
+
+def save_audio_config(config):
+    """音声設定をファイルに保存する。"""
+    try:
+        os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+        with open(CONFIG_FILE, 'w') as f:
+            json.dump(config, f, indent=2)
+        return True
+    except Exception as e:
+        logger.error(f"Failed to save config: {e}")
+        return False
 
 
 @app.route('/internal/stt', methods=['POST'])
@@ -91,7 +161,7 @@ def tts():
     
     try:
         # TTS実行
-        tts_engine = get_tts_engine()
+        tts_engine = get_tts_engine_with_config()
         audio_path = tts_engine.synthesize(text)
         
         if audio_path:
@@ -111,7 +181,7 @@ def tts():
 @app.route('/audio/<filename>')
 def serve_audio(filename):
     """生成された音声ファイルを配信する。"""
-    from config import TTS_OUTPUT_DIR
+    from .config import TTS_OUTPUT_DIR
     
     file_path = os.path.join(TTS_OUTPUT_DIR, filename)
     
@@ -245,24 +315,61 @@ def wake_word_status():
 @app.route('/api/wake-word/config', methods=['GET', 'POST'])
 def wake_word_config():
     """ウェイクワード設定を取得・更新する。"""
-    from config import PORCUPINE_KEYWORD, PORCUPINE_SENSITIVITY
+    from .config import PORCUPINE_KEYWORD, PORCUPINE_SENSITIVITY
     
     if request.method == 'GET':
-        # 現在の設定を返す
+        # 保存された設定を読み込む
+        saved_config = load_audio_config()
+        
+        # 現在の設定を返す（保存された設定を優先）
         return jsonify({
-            'keyword': PORCUPINE_KEYWORD,
-            'sensitivity': PORCUPINE_SENSITIVITY
+            'keyword': saved_config.get('keyword', PORCUPINE_KEYWORD),
+            'sensitivity': saved_config.get('sensitivity', PORCUPINE_SENSITIVITY),
+            'tts_language': saved_config.get('tts_language', 'ja')
         })
     
     elif request.method == 'POST':
-        # 設定を更新（環境変数は変更できないため、将来的にDB保存が必要）
+        # 設定を更新
         data = request.json or {}
         
-        # 現時点では環境変数のみ対応
-        return jsonify({
-            'success': False,
-            'message': 'Configuration update not yet implemented. Please update environment variables.'
-        }), 501
+        # 現在の設定を読み込む
+        config = load_audio_config()
+        
+        # 新しい設定をマージ
+        if 'keyword' in data:
+            config['keyword'] = data['keyword']
+        if 'sensitivity' in data:
+            config['sensitivity'] = float(data['sensitivity'])
+        if 'tts_language' in data:
+            config['tts_language'] = data['tts_language']
+        
+        # 設定を保存
+        if save_audio_config(config):
+            logger.info(f"Audio config saved: {config}")
+            
+            # Reset wake word detector and TTS engine to use new settings
+            try:
+                from .wake_word import reset_wake_word_detector
+                reset_wake_word_detector()
+                logger.info("Wake word detector reset")
+            except Exception as e:
+                logger.warning(f"Failed to reset wake word detector: {e}")
+            
+            # Reset TTS engine by clearing global instance
+            global _tts_engine
+            _tts_engine = None
+            logger.info("TTS engine reset")
+            
+            return jsonify({
+                'success': True,
+                'message': 'Configuration saved and applied',
+                'config': config
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to save configuration'
+            }), 500
 
 
 @app.route('/api/voice/manual', methods=['POST'])
@@ -287,6 +394,108 @@ def manual_voice_trigger():
             return jsonify(result)
         else:
             return jsonify(result), 500
+    except Exception as e:
+        logger.error(f"Error in manual voice trigger: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/audio/input', methods=['POST'])
+def audio_input():
+    """ブラウザから録音した音声を受け取り、STT→LLM→TTSの処理を行う。
+    
+    ブラウザベースのウェイクワード検出で使用される。
+    """
+    logger.info("Received audio input from browser")
+    
+    if 'audio' not in request.files:
+        return jsonify({'error': 'no audio file provided'}), 400
+    
+    audio_file = request.files['audio']
+    
+    if audio_file.filename == '':
+        return jsonify({'error': 'empty filename'}), 400
+    
+    try:
+        # 一時ファイルに保存
+        import tempfile
+        import os
+        
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.webm') as tmp:
+            audio_file.save(tmp.name)
+            tmp_path = tmp.name
+        
+        try:
+            # WebMをWAVに変換（ffmpegを使用）
+            wav_path = tmp_path.replace('.webm', '.wav')
+            
+            import subprocess
+            result = subprocess.run(
+                ['ffmpeg', '-y', '-i', tmp_path, '-ar', '16000', '-ac', '1', wav_path],
+                capture_output=True,
+                text=True
+            )
+            
+            if result.returncode != 0:
+                logger.error(f"FFmpeg error: {result.stderr}")
+                return jsonify({'error': 'audio conversion failed'}), 500
+            
+            # 音声認識
+            stt_engine = get_stt_engine()
+            transcribed_text = stt_engine.transcribe_file(wav_path)
+            
+            logger.info(f"Transcribed from browser: {transcribed_text}")
+            
+            if not transcribed_text or transcribed_text.strip() == '':
+                return jsonify({
+                    'success': False,
+                    'error': 'no speech detected'
+                })
+            
+            # LLM処理（api-gatewayの/api/chatを呼び出し）
+            api_gateway_url = 'http://api-gateway:5000/api/chat'
+            
+            import requests
+            try:
+                logger.info(f"Calling api-gateway with message: {transcribed_text}")
+                llm_response = requests.post(
+                    api_gateway_url,
+                    json={
+                        'text': transcribed_text,
+                        'session_id': 'voice_session'
+                    },
+                    timeout=30
+                )
+                
+                logger.info(f"api-gateway response status: {llm_response.status_code}")
+                
+                if llm_response.status_code == 200:
+                    response_data = llm_response.json()
+                    logger.info(f"api-gateway response data: {response_data}")
+                    response_text = response_data.get('text', 'エラーが発生しました。')
+                else:
+                    logger.error(f"api-gateway error response: {llm_response.text}")
+                    response_text = 'エラーが発生しました。'
+            except requests.RequestException as e:
+                logger.error(f"Error calling api-gateway: {e}")
+                response_text = 'エラーが発生しました。'
+            
+            # TTS生成
+            tts_engine = get_tts_engine_with_config()
+            audio_url = tts_engine.synthesize(response_text)
+            
+            return jsonify({
+                'success': True,
+                'text': transcribed_text,
+                'response': response_text,
+                'audio_url': audio_url
+            })
+            
+        finally:
+            # 一時ファイルを削除
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            if os.path.exists(wav_path):
+                os.remove(wav_path)
     
     except Exception as e:
         logger.error(f"Error in manual voice trigger: {e}", exc_info=True)

@@ -5,16 +5,32 @@ Picovoice Porcupineを使用してウェイクワードを検知する。
 
 import logging
 import struct
+import os
+import json
 from typing import Optional, Callable
 
-try:
-    import pvporcupine
-    PORCUPINE_AVAILABLE = True
-except ImportError:
-    PORCUPINE_AVAILABLE = False
-    logging.warning("Porcupine not available. Wake word detection will use mock mode.")
+# Porcupineの利用可能性をチェック（遅延インポート）
+PORCUPINE_AVAILABLE = False
+pvporcupine = None
 
-from config import PORCUPINE_ACCESS_KEY, PORCUPINE_KEYWORD, PORCUPINE_SENSITIVITY
+def _try_import_porcupine():
+    """Porcupineのインポートを試みる。"""
+    global PORCUPINE_AVAILABLE, pvporcupine
+    if pvporcupine is not None or PORCUPINE_AVAILABLE:
+        return PORCUPINE_AVAILABLE
+    
+    try:
+        import pvporcupine as pv
+        pvporcupine = pv
+        PORCUPINE_AVAILABLE = True
+        logging.info("Porcupine successfully loaded")
+        return True
+    except (ImportError, NotImplementedError, Exception) as e:
+        PORCUPINE_AVAILABLE = False
+        logging.warning(f"Porcupine not available: {e}. Wake word detection will use mock mode.")
+        return False
+
+from .config import PORCUPINE_ACCESS_KEY, PORCUPINE_KEYWORD, PORCUPINE_SENSITIVITY
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +58,8 @@ class WakeWordDetector:
         self.sample_rate = 16000
         self.frame_length = 512
         
-        if PORCUPINE_AVAILABLE and self.access_key:
+        # Porcupineのインポートを試みる
+        if _try_import_porcupine() and self.access_key:
             self._initialize_porcupine()
         else:
             logger.warning(
@@ -52,6 +69,12 @@ class WakeWordDetector:
     
     def _initialize_porcupine(self):
         """Porcupineを初期化する。"""
+        global pvporcupine
+        
+        if pvporcupine is None:
+            logger.error("Porcupine module not loaded")
+            return
+        
         try:
             logger.info(f"Initializing Porcupine with keyword: {self.keyword}")
             
@@ -133,10 +156,31 @@ _wake_word_detector = None
 
 
 def get_wake_word_detector() -> WakeWordDetector:
-    """ウェイクワード検知器のシングルトンインスタンスを取得する。"""
+    """ウェイクワード検知器のシングルトンインスタンスを取得する。
+    
+    保存された設定があればそれを使用し、なければデフォルト設定を使用する。
+    """
     global _wake_word_detector
     if _wake_word_detector is None:
-        _wake_word_detector = WakeWordDetector()
+        # Load saved config
+        config = {}
+        config_file = '/data/audio_config.json'
+        if os.path.exists(config_file):
+            try:
+                import json
+                with open(config_file, 'r') as f:
+                    config = json.load(f)
+            except Exception:
+                pass
+        
+        # Use saved config or defaults
+        keyword = config.get('keyword', PORCUPINE_KEYWORD)
+        sensitivity = config.get('sensitivity', PORCUPINE_SENSITIVITY)
+        
+        _wake_word_detector = WakeWordDetector(
+            keyword=keyword,
+            sensitivity=sensitivity
+        )
     return _wake_word_detector
 
 

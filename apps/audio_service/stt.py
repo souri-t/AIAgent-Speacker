@@ -16,7 +16,7 @@ except ImportError:
     VOSK_AVAILABLE = False
     logging.warning("Vosk not available. STT will use mock mode.")
 
-from config import VOSK_MODEL_PATH, VOSK_SAMPLE_RATE
+from .config import VOSK_MODEL_PATH, VOSK_SAMPLE_RATE
 
 logger = logging.getLogger(__name__)
 

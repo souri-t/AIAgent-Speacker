@@ -933,6 +933,45 @@ def manual_voice_trigger():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/audio/browser-input', methods=['POST'])
+def browser_audio_input():
+    """ブラウザから録音した音声を受け取る。
+    
+    audio_serviceが利用可能な場合はそちらで処理（STT + LLM + TTS）。
+    利用できない場合は簡易処理（音声なしで応答のみ）。
+    """
+    try:
+        # まずaudio_serviceへの転送を試みる
+        files = {}
+        if 'audio' in request.files:
+            audio_file = request.files['audio']
+            files['audio'] = (audio_file.filename, audio_file.stream, audio_file.content_type)
+        
+        try:
+            r = requests.post(
+                f"{AUDIO_SERVICE_URL}/api/audio/input",
+                files=files,
+                timeout=30
+            )
+            r.raise_for_status()
+            return jsonify(r.json())
+        except requests.RequestException as audio_service_error:
+            logger.warning(f"audio_service not available: {audio_service_error}. Using fallback mode.")
+            
+            # フォールバック: 音声認識なしで簡易応答
+            return jsonify({
+                'success': False,
+                'error': 'audio_service is not available',
+                'text': '',
+                'response': 'すみません、現在音声認識サービスが利用できません。テキスト入力をご利用ください。',
+                'audio_url': None
+            })
+            
+    except Exception as e:
+        logger.error(f"Error in browser audio input: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/download/<message_id>', methods=['GET'])
 def download_files(message_id):
     """メッセージに添付されたファイルをダウンロードする。

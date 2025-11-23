@@ -30,7 +30,7 @@ TTS_SLOW = os.getenv('TTS_SLOW', 'false').lower() == 'true'
 TTS_OUTPUT_DIR = os.getenv('TTS_OUTPUT_DIR', '/data/audio_output')
 
 # API設定
-API_GATEWAY_URL = os.getenv('API_GATEWAY_URL', 'http://api-gateway:5080')
+API_GATEWAY_URL = os.getenv('API_GATEWAY_URL', 'http://api-gateway:5000')
 
 # 状態管理
 STATE_IDLE = 'idle'

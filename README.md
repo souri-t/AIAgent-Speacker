@@ -22,10 +22,16 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 - ✅ **音声アシスタント（Phase 3完了）**:
   - ✅ STT（音声認識）: Vosk実装
   - ✅ TTS（音声合成）: gTTS実装
-  - ✅ ウェイクワード検知: Porcupine実装
+  - ✅ ウェイクワード検知: Porcupine実装（サーバーモード）
   - ✅ 常駐モード: Alexa風の音声アシスタント
   - ✅ 状態管理: IDLE→WAKE_DETECTED→LISTENING→PROCESSING→SPEAKING
   - ✅ 音声UI: サイドバーパネル、リアルタイム状態表示
+- ✅ **ブラウザベースの音声アシスタント（Phase 3.5完了）**:
+  - ✅ プッシュトーク録音機能: ブラウザでマイクボタンをクリックして録音
+  - ✅ ハイブリッドモード: サーバー/ブラウザを自動選択
+  - ✅ MediaRecorder統合: ブラウザで音声録音
+  - ✅ モード表示: サーバーモード/ブラウザモードの自動検出
+  - ✅ PC・スマートフォン対応: どこからでも常駐モードが利用可能
 
 ## 📦 サービス構成
 
@@ -206,7 +212,7 @@ docker compose up -d --build api-gateway
 - **再開**: 失敗・停止したタスクを再実行可能
 - **リアルタイム進捗**: SSEで各ステップの実行状況を確認
 
-## � 詳細ドキュメント
+## 📚 詳細ドキュメント
 
 詳しい情報は以下のドキュメントを参照してください：
 
@@ -214,6 +220,8 @@ docker compose up -d --build api-gateway
 - **[requirement.md](requirement.md)**: 要件定義、機能仕様、開発ロードマップ
 - **[LLM_API_CONFIG.md](docs/LLM_API_CONFIG.md)**: LLM API設定ガイド、プロバイダ別設定例
 - **[TROUBLESHOOTING_DNS.md](docs/TROUBLESHOOTING_DNS.md)**: DNS解決エラーのトラブルシューティング
+- **[BROWSER_WAKE_WORD.md](docs/BROWSER_WAKE_WORD.md)**: ブラウザベースのウェイクワード検出（Phase 3.5）
+- **[WEB_VOICE_ALTERNATIVE.md](docs/WEB_VOICE_ALTERNATIVE.md)**: Web環境での音声機能の実装オプション
 
 ## �📝 注意事項
 

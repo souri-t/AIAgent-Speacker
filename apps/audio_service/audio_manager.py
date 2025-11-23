@@ -18,7 +18,7 @@ except ImportError:
     PYAUDIO_AVAILABLE = False
     logging.warning("PyAudio not available. Audio I/O will use mock mode.")
 
-from config import (
+from .config import (
     AUDIO_SAMPLE_RATE,
     AUDIO_CHUNK_SIZE,
     AUDIO_CHANNELS,

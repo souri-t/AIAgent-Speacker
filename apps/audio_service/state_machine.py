@@ -12,7 +12,7 @@ import requests
 from typing import Optional, Dict, Any
 from enum import Enum
 
-from config import (
+from .config import (
     STATE_IDLE,
     STATE_WAKE_DETECTED,
     STATE_LISTENING,
@@ -21,10 +21,10 @@ from config import (
     STATE_ERROR,
     API_GATEWAY_URL
 )
-from wake_word import get_wake_word_detector
-from audio_manager import get_audio_manager
-from stt import get_stt_engine
-from tts import get_tts_engine
+from .wake_word import get_wake_word_detector
+from .audio_manager import get_audio_manager
+from .stt import get_stt_engine
+from .tts import get_tts_engine
 
 logger = logging.getLogger(__name__)
 
@@ -209,18 +209,21 @@ class VoiceAssistantState:
             url = f"{API_GATEWAY_URL}/api/chat"
             
             payload = {
-                'message': user_input,
-                'mode': 'dialogue'  # 対話モード
+                'text': user_input,
+                'session_id': 'voice'  # 音声専用のセッション
             }
             
+            logger.info(f"Sending request to {url} with payload: {payload}")
             response = requests.post(url, json=payload, timeout=30)
+            logger.info(f"Response status code: {response.status_code}")
             response.raise_for_status()
             
             data = response.json()
-            return data.get('response', '')
+            logger.info(f"Response data: {data}")
+            return data.get('text', '')  # 'response'ではなく'text'キーを使用
         
         except Exception as e:
-            logger.error(f"Error getting LLM response: {e}")
+            logger.error(f"Error getting LLM response: {e}", exc_info=True)
             return None
     
     def manual_trigger(self, user_input: str) -> Dict[str, Any]:

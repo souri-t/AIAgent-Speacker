@@ -16,6 +16,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     
+    <!-- Porcupine Web SDK for browser-based wake word detection -->
+    <script src="https://unpkg.com/@picovoice/porcupine-web@3.0.1/dist/iife/index.js"></script>
+    <script src="https://unpkg.com/@picovoice/web-voice-processor@4.0.6/dist/iife/index.js"></script>
+    
     <style>
       /* Prose styling for message content */
       .message-bubble.prose {
@@ -177,6 +181,13 @@
               </div>
             </div>
             
+            <!-- Mode Indicator -->
+            <div class="mb-3">
+              <div id="voice-mode" class="px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-50 text-gray-600">
+                <span id="voice-mode-text">モード: 未検出</span>
+              </div>
+            </div>
+            
             <!-- Control Buttons -->
             <div class="space-y-2">
               <button 
@@ -187,6 +198,18 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
                 </svg>
                 <span id="toggle-wake-word-text">常駐モード開始</span>
+              </button>
+              
+              <!-- ブラウザモード用録音ボタン（常駐モード開始後に表示） -->
+              <button 
+                id="browser-record-btn"
+                onclick="toggleBrowserRecording()" 
+                style="display: none;"
+                class="w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 rounded-lg transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                </svg>
+                <span id="browser-record-text">🎤 録音開始</span>
               </button>
               
               <button 
@@ -329,7 +352,10 @@
           `;
           
           messageDiv.appendChild(systemCard);
-          document.querySelector('#messages > div').appendChild(messageDiv);
+          
+          const messages = document.getElementById('messages');
+          const messagesContainer = messages.querySelector('.space-y-4') || messages;
+          messagesContainer.appendChild(messageDiv);
           messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
           return;
         }
@@ -751,6 +777,327 @@
       let isWakeWordRunning = false;
       let statusPollingInterval = null;
       
+      // ブラウザベースのウェイクワード検出
+      let browserWakeWord = null;
+      let webVoiceProcessor = null;
+      let isServerMode = false; // サーバーモード（Raspberry Pi）かブラウザモードか
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let isRecording = false;
+      let silenceTimeout = null;
+      
+      // 環境検出: サーバーモード（Raspberry Pi）が利用可能かチェック
+      async function detectEnvironment() {
+        try {
+          const res = await fetch('/api/wake-word/status');
+          
+          // サーバーが500エラーやネットワークエラーを返した場合はブラウザモードに
+          if (!res.ok) {
+            console.log('Server mode not available (error response), will use browser mode');
+            isServerMode = false;
+            updateModeDisplay('browser');
+            return false;
+          }
+          
+          const data = await res.json();
+          
+          // サーバーが正常に応答し、PyAudioが利用可能ならサーバーモード
+          if (data.success !== false && data.server_available !== false) {
+            isServerMode = true;
+            console.log('Environment: Server mode (Raspberry Pi)');
+            updateModeDisplay('server');
+            return true;
+          }
+        } catch (error) {
+          console.log('Server mode not available, will use browser mode');
+        }
+        
+        // サーバーモードが利用できない場合はブラウザモード
+        isServerMode = false;
+        console.log('Environment: Browser mode');
+        updateModeDisplay('browser');
+        return false;
+      }
+      
+      // モード表示を更新
+      function updateModeDisplay(mode) {
+        const modeEl = document.getElementById('voice-mode-text');
+        
+        if (mode === 'server') {
+          modeEl.textContent = '🖥️ サーバーモード（Raspberry Pi）';
+          modeEl.parentElement.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-green-50 text-green-700';
+        } else if (mode === 'browser') {
+          modeEl.textContent = '🌐 ブラウザモード（Web）';
+          modeEl.parentElement.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-blue-50 text-blue-700';
+        } else {
+          modeEl.textContent = 'モード: 未検出';
+          modeEl.parentElement.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-50 text-gray-600';
+        }
+      }
+      
+      // ブラウザベースのウェイクワード検出を初期化
+      async function initBrowserWakeWord() {
+        try {
+          // マイクの権限をリクエスト
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(track => track.stop()); // 権限確認後は停止
+          
+          console.log('Browser microphone permission granted');
+          
+          // モードに応じたメッセージを表示
+          if (isServerMode) {
+            addMessage('system', '🎤 サーバーモード（Raspberry Pi）で常駐を開始しました。ウェイクワードを話しかけるか、マイクボタンで手動入力できます。', false);
+          } else {
+            addMessage('system', '🎤 ブラウザモードで常駐を開始しました。マイクボタンを押して話しかけてください。', false);
+          }
+          
+          // ブラウザモード用の録音ボタンを常に表示
+          const recordBtn = document.getElementById('browser-record-btn');
+          recordBtn.style.display = 'block';
+          
+          return true;
+          
+        } catch (error) {
+          console.error('Error initializing browser wake word:', error);
+          
+          if (error.name === 'NotAllowedError') {
+            addMessage('system', '❌ マイクの使用が許可されていません。ブラウザの設定でマイクアクセスを許可してください。', false);
+          } else {
+            addMessage('system', '❌ ブラウザモードの初期化に失敗しました: ' + error.message, false);
+          }
+          
+          return false;
+        }
+      }
+      
+      // ブラウザウェイクワード検出の開始（簡易版：マイクボタンで録音）
+      async function startBrowserWakeWord() {
+        const success = await initBrowserWakeWord();
+        if (!success) return false;
+        
+        return true;
+      }
+      
+      // ブラウザウェイクワード検出の停止
+      async function stopBrowserWakeWord() {
+        try {
+          // 録音中なら停止
+          if (isRecording) {
+            stopBrowserRecording();
+          }
+          
+          // 録音ボタンを非表示
+          const recordBtn = document.getElementById('browser-record-btn');
+          recordBtn.style.display = 'none';
+          
+          console.log('Browser wake word detection stopped');
+          return true;
+        } catch (error) {
+          console.error('Error stopping browser wake word:', error);
+          return false;
+        }
+      }
+      
+      // ブラウザ録音のトグル（新規追加）
+      async function toggleBrowserRecording() {
+        if (isRecording) {
+          stopBrowserRecording();
+        } else {
+          await startBrowserRecording();
+        }
+      }
+      
+      // ブラウザでウェイクワードを検出した時の処理
+      async function onBrowserWakeWordDetected() {
+        console.log('Wake word detected in browser!');
+        
+        // 状態表示を更新
+        const statusEl = document.getElementById('voice-status');
+        statusEl.textContent = '🔔 ウェイクワード検知！';
+        statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-yellow-100 text-yellow-700';
+        
+        // 録音開始
+        await startBrowserRecording();
+      }
+      
+      // ブラウザで音声を録音
+      async function startBrowserRecording() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ 
+            audio: {
+              channelCount: 1,
+              sampleRate: 16000,
+              echoCancellation: true,
+              noiseSuppression: true
+            }
+          });
+          
+          // MediaRecorderの初期化
+          const options = { mimeType: 'audio/webm' };
+          mediaRecorder = new MediaRecorder(stream, options);
+          audioChunks = [];
+          
+          mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0) {
+              audioChunks.push(event.data);
+            }
+          };
+          
+          mediaRecorder.onstop = async () => {
+            // 録音終了後、サーバーに送信
+            await processRecordedAudio();
+            
+            // ストリームを停止
+            stream.getTracks().forEach(track => track.stop());
+            
+            // ボタン状態を更新
+            updateRecordButton(false);
+          };
+          
+          // 状態表示を更新
+          const statusEl = document.getElementById('voice-status');
+          statusEl.textContent = '🎤 聞いています...';
+          statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-blue-100 text-blue-700 animate-pulse';
+          
+          // ボタン状態を更新
+          updateRecordButton(true);
+          
+          // 録音開始
+          mediaRecorder.start();
+          isRecording = true;
+          console.log('Recording started');
+          
+          // 5秒後に自動停止（タイムアウト）
+          silenceTimeout = setTimeout(() => {
+            if (isRecording) {
+              stopBrowserRecording();
+            }
+          }, 5000);
+          
+        } catch (error) {
+          console.error('Error starting recording:', error);
+          addMessage('system', '❌ 録音の開始に失敗しました: ' + error.message, false);
+          
+          // 状態をアイドルに戻す
+          const statusEl = document.getElementById('voice-status');
+          statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+          statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+        }
+      }
+      
+      // 録音ボタンの状態を更新
+      function updateRecordButton(recording) {
+        const recordBtn = document.getElementById('browser-record-btn');
+        const recordText = document.getElementById('browser-record-text');
+        
+        if (recording) {
+          recordBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 rounded-lg transition flex items-center justify-center gap-2';
+          recordText.textContent = '⏹️ 録音停止';
+        } else {
+          recordBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 rounded-lg transition flex items-center justify-center gap-2';
+          recordText.textContent = '🎤 録音開始';
+        }
+      }
+      
+      // ブラウザ録音を停止
+      function stopBrowserRecording() {
+        if (mediaRecorder && isRecording) {
+          mediaRecorder.stop();
+          isRecording = false;
+          
+          if (silenceTimeout) {
+            clearTimeout(silenceTimeout);
+            silenceTimeout = null;
+          }
+          
+          console.log('Recording stopped');
+        }
+      }
+      
+      // 録音した音声を処理
+      async function processRecordedAudio() {
+        if (audioChunks.length === 0) {
+          console.log('No audio data recorded');
+          
+          // 状態をアイドルに戻す
+          const statusEl = document.getElementById('voice-status');
+          statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+          statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+          return;
+        }
+        
+        try {
+          // 状態表示を更新
+          const statusEl = document.getElementById('voice-status');
+          statusEl.textContent = '⚙️ 処理中...';
+          statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-purple-100 text-purple-700';
+          
+          // Blobを作成
+          const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+          
+          // FormDataを作成してサーバーに送信
+          const formData = new FormData();
+          formData.append('audio', audioBlob, 'recording.webm');
+          
+          const res = await fetch('/api/audio/browser-input', {
+            method: 'POST',
+            body: formData
+          });
+          
+          const data = await res.json();
+          
+          if (data.success) {
+            // 音声認識結果を表示
+            if (data.text) {
+              addMessage('user', data.text, false);
+            }
+            
+            // アシスタントの応答を表示
+            if (data.response) {
+              addMessage('assistant', data.response, true);
+            }
+            
+            // 音声を再生
+            if (data.audio_url) {
+              statusEl.textContent = '🔊 話しています...';
+              statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-green-100 text-green-700';
+              
+              playAudio(data.audio_url);
+              
+              // 再生終了後、状態をアイドルに戻す
+              setTimeout(() => {
+                statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+                statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+              }, 3000);
+            } else {
+              // 音声がない場合はすぐにアイドルに戻す
+              statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+              statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+            }
+          } else {
+            // 失敗時でもresponseメッセージがあれば表示
+            if (data.response) {
+              addMessage('system', data.response, false);
+            } else {
+              addMessage('system', '❌ 音声処理に失敗しました: ' + (data.error || '不明なエラー'), false);
+            }
+            
+            // 状態をアイドルに戻す
+            statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+            statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+          }
+          
+        } catch (error) {
+          console.error('Error processing recorded audio:', error);
+          addMessage('system', '❌ 音声処理でエラーが発生しました: ' + error.message, false);
+          
+          // 状態をアイドルに戻す
+          const statusEl = document.getElementById('voice-status');
+          statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+          statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+        }
+      }
+      
       // 音声アシスタント状態を更新
       async function updateVoiceStatus() {
         try {
@@ -812,42 +1159,85 @@
         }
       }
       
-      // ウェイクワード検知の開始/停止
+      // ウェイクワード検知の開始/停止（ハイブリッドモード）
       async function toggleWakeWord() {
         const toggleBtn = document.getElementById('toggle-wake-word');
         toggleBtn.disabled = true;
         
         try {
           if (isWakeWordRunning) {
-            // 停止
-            const res = await fetch('/api/wake-word/stop', { method: 'POST' });
-            const data = await res.json();
-            
-            if (data.success) {
-              // ポーリング停止
-              if (statusPollingInterval) {
-                clearInterval(statusPollingInterval);
-                statusPollingInterval = null;
-              }
+            // 停止処理
+            if (isServerMode) {
+              // サーバーモード（Raspberry Pi）の停止
+              const res = await fetch('/api/wake-word/stop', { method: 'POST' });
+              const data = await res.json();
               
-              await updateVoiceStatus();
+              if (data.success) {
+                // ポーリング停止
+                if (statusPollingInterval) {
+                  clearInterval(statusPollingInterval);
+                  statusPollingInterval = null;
+                }
+                
+                isWakeWordRunning = false;
+                await updateVoiceStatus();
+                addMessage('system', '⏹️ サーバーモードの常駐を停止しました。', false);
+              } else {
+                alert('停止に失敗しました: ' + (data.message || '不明なエラー'));
+              }
             } else {
-              alert('停止に失敗しました: ' + (data.message || '不明なエラー'));
+              // ブラウザモードの停止
+              await stopBrowserWakeWord();
+              isWakeWordRunning = false;
+              
+              const statusEl = document.getElementById('voice-status');
+              statusEl.textContent = '⭕ 停止中';
+              statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-500';
+              
+              const toggleText = document.getElementById('toggle-wake-word-text');
+              toggleBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 rounded-lg transition flex items-center justify-center gap-2';
+              toggleText.textContent = '常駐モード開始';
+              
+              addMessage('system', '⏹️ ブラウザモードの常駐を停止しました。', false);
             }
           } else {
-            // 開始
-            const res = await fetch('/api/wake-word/start', { method: 'POST' });
-            const data = await res.json();
+            // 開始処理 - 環境を検出
+            await detectEnvironment();
             
-            if (data.success) {
-              // ポーリング開始（1秒ごと）
-              statusPollingInterval = setInterval(updateVoiceStatus, 1000);
+            if (isServerMode) {
+              // サーバーモード（Raspberry Pi）の開始
+              const res = await fetch('/api/wake-word/start', { method: 'POST' });
+              const data = await res.json();
               
-              await updateVoiceStatus();
-              
-              addMessage('system', '🎤 音声アシスタントの常駐モードを開始しました。ウェイクワードを話しかけてください。', false);
+              if (data.success) {
+                // ポーリング開始（1秒ごと）
+                statusPollingInterval = setInterval(updateVoiceStatus, 1000);
+                
+                isWakeWordRunning = true;
+                await updateVoiceStatus();
+                
+                // サーバーモードでもブラウザ録音ボタンを表示
+                await initBrowserWakeWord();
+                
+                addMessage('system', '🎤 サーバーモード（Raspberry Pi）で常駐を開始しました。ウェイクワードを話しかけるか、マイクボタンで手動入力できます。', false);
+              } else {
+                alert('開始に失敗しました: ' + (data.message || '不明なエラー'));
+              }
             } else {
-              alert('開始に失敗しました: ' + (data.message || '不明なエラー'));
+              // ブラウザモードの開始
+              const success = await startBrowserWakeWord();
+              
+              if (success) {
+                isWakeWordRunning = true;
+                
+                const statusEl = document.getElementById('voice-status');
+                statusEl.textContent = '⚪ 待機中（マイクボタンをクリック）';
+                statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-700';
+                
+                const toggleText = document.getElementById('toggle-wake-word-text');
+                toggleBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 rounded-lg transition flex items-center justify-center gap-2';
+                toggleText.textContent = '常駐モード停止';
+              }
             }
           }
         } catch (error) {
@@ -931,6 +1321,7 @@
         input.focus();
         
         // 音声アシスタント初期化
+        detectEnvironment(); // 環境検出
         updateVoiceStatus();
         loadWakeWordConfig();
       });

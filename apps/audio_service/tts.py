@@ -15,7 +15,7 @@ except ImportError:
     GTTS_AVAILABLE = False
     logging.warning("gTTS not available. TTS will use mock mode.")
 
-from config import TTS_LANGUAGE, TTS_SLOW, TTS_OUTPUT_DIR
+from .config import TTS_LANGUAGE, TTS_SLOW, TTS_OUTPUT_DIR
 
 logger = logging.getLogger(__name__)
 
