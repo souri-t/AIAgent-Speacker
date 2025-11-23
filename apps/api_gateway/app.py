@@ -858,6 +858,81 @@ def audio_tts():
     return jsonify({'audio_url': audio_url})
 
 
+# ==========================================
+# ウェイクワード・常駐モード関連エンドポイント
+# ==========================================
+
+@app.route('/api/wake-word/start', methods=['POST'])
+def start_wake_word():
+    """ウェイクワード検知を開始する（audio_serviceへのプロキシ）。"""
+    try:
+        r = requests.post(f"{AUDIO_SERVICE_URL}/api/wake-word/start", timeout=10)
+        r.raise_for_status()
+        return jsonify(r.json())
+    except Exception as e:
+        logger.error(f"Error starting wake word: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/stop', methods=['POST'])
+def stop_wake_word():
+    """ウェイクワード検知を停止する（audio_serviceへのプロキシ）。"""
+    try:
+        r = requests.post(f"{AUDIO_SERVICE_URL}/api/wake-word/stop", timeout=10)
+        r.raise_for_status()
+        return jsonify(r.json())
+    except Exception as e:
+        logger.error(f"Error stopping wake word: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/status', methods=['GET'])
+def wake_word_status():
+    """ウェイクワード検知の状態を取得する（audio_serviceへのプロキシ）。"""
+    try:
+        r = requests.get(f"{AUDIO_SERVICE_URL}/api/wake-word/status", timeout=10)
+        r.raise_for_status()
+        return jsonify(r.json())
+    except Exception as e:
+        logger.error(f"Error getting wake word status: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/config', methods=['GET', 'POST'])
+def wake_word_config():
+    """ウェイクワード設定を取得・更新する（audio_serviceへのプロキシ）。"""
+    try:
+        if request.method == 'GET':
+            r = requests.get(f"{AUDIO_SERVICE_URL}/api/wake-word/config", timeout=10)
+        else:
+            r = requests.post(
+                f"{AUDIO_SERVICE_URL}/api/wake-word/config",
+                json=request.json,
+                timeout=10
+            )
+        r.raise_for_status()
+        return jsonify(r.json())
+    except Exception as e:
+        logger.error(f"Error with wake word config: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/voice/manual', methods=['POST'])
+def manual_voice_trigger():
+    """手動音声トリガー（audio_serviceへのプロキシ）。"""
+    try:
+        r = requests.post(
+            f"{AUDIO_SERVICE_URL}/api/voice/manual",
+            json=request.json,
+            timeout=30
+        )
+        r.raise_for_status()
+        return jsonify(r.json())
+    except Exception as e:
+        logger.error(f"Error in manual voice trigger: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/download/<message_id>', methods=['GET'])
 def download_files(message_id):
     """メッセージに添付されたファイルをダウンロードする。

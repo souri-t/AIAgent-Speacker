@@ -14,6 +14,7 @@ import tempfile
 
 from stt import get_stt_engine
 from tts import get_tts_engine
+from state_machine import get_voice_assistant_state
 
 # ロギング設定
 logging.basicConfig(
@@ -166,6 +167,130 @@ def audio_devices():
 def health():
     """ヘルスチェックエンドポイント。"""
     return jsonify({'status': 'healthy', 'service': 'audio_service'})
+
+
+# ==========================================
+# ウェイクワード・常駐モード関連エンドポイント
+# ==========================================
+
+@app.route('/api/wake-word/start', methods=['POST'])
+def start_wake_word():
+    """ウェイクワード検知を開始する（常駐モード開始）。"""
+    logger.info("Received request to start wake word detection")
+    
+    try:
+        assistant = get_voice_assistant_state()
+        
+        if assistant.is_running:
+            return jsonify({
+                'success': False,
+                'message': 'Wake word detection is already running'
+            }), 400
+        
+        success = assistant.start()
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': 'Wake word detection started',
+                'state': assistant.get_state()
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Failed to start wake word detection'
+            }), 500
+    
+    except Exception as e:
+        logger.error(f"Error starting wake word detection: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/stop', methods=['POST'])
+def stop_wake_word():
+    """ウェイクワード検知を停止する（常駐モード停止）。"""
+    logger.info("Received request to stop wake word detection")
+    
+    try:
+        assistant = get_voice_assistant_state()
+        assistant.stop()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Wake word detection stopped',
+            'state': assistant.get_state()
+        })
+    
+    except Exception as e:
+        logger.error(f"Error stopping wake word detection: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/status', methods=['GET'])
+def wake_word_status():
+    """ウェイクワード検知の状態を取得する。"""
+    try:
+        assistant = get_voice_assistant_state()
+        
+        return jsonify({
+            'is_running': assistant.is_running,
+            'current_state': assistant.get_state()
+        })
+    
+    except Exception as e:
+        logger.error(f"Error getting wake word status: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/wake-word/config', methods=['GET', 'POST'])
+def wake_word_config():
+    """ウェイクワード設定を取得・更新する。"""
+    from config import PORCUPINE_KEYWORD, PORCUPINE_SENSITIVITY
+    
+    if request.method == 'GET':
+        # 現在の設定を返す
+        return jsonify({
+            'keyword': PORCUPINE_KEYWORD,
+            'sensitivity': PORCUPINE_SENSITIVITY
+        })
+    
+    elif request.method == 'POST':
+        # 設定を更新（環境変数は変更できないため、将来的にDB保存が必要）
+        data = request.json or {}
+        
+        # 現時点では環境変数のみ対応
+        return jsonify({
+            'success': False,
+            'message': 'Configuration update not yet implemented. Please update environment variables.'
+        }), 501
+
+
+@app.route('/api/voice/manual', methods=['POST'])
+def manual_voice_trigger():
+    """手動音声トリガー（テキスト入力から音声応答）。
+    
+    ウェイクワードなしで直接テキストを送信し、音声応答を生成する。
+    """
+    logger.info("Received manual voice trigger request")
+    
+    data = request.json or {}
+    user_input = data.get('text', '')
+    
+    if not user_input:
+        return jsonify({'error': 'no text provided'}), 400
+    
+    try:
+        assistant = get_voice_assistant_state()
+        result = assistant.manual_trigger(user_input)
+        
+        if result.get('success'):
+            return jsonify(result)
+        else:
+            return jsonify(result), 500
+    
+    except Exception as e:
+        logger.error(f"Error in manual voice trigger: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
 
 
 if __name__ == '__main__':
