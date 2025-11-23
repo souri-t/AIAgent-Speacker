@@ -163,6 +163,48 @@
               <span class="text-sm text-gray-700 truncate" id="session-display">web</span>
             </div>
           </div>
+          
+          <!-- Voice Assistant Panel -->
+          <div class="px-4 py-4 border-t border-gray-200">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold text-gray-500 uppercase">🎤 音声アシスタント</span>
+            </div>
+            
+            <!-- Wake Word Status -->
+            <div class="mb-3">
+              <div id="voice-status" class="px-3 py-2 rounded-lg text-xs font-medium text-center">
+                <!-- Status will be updated by JavaScript -->
+              </div>
+            </div>
+            
+            <!-- Control Buttons -->
+            <div class="space-y-2">
+              <button 
+                id="toggle-wake-word" 
+                onclick="toggleWakeWord()" 
+                class="w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 rounded-lg transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path>
+                </svg>
+                <span id="toggle-wake-word-text">常駐モード開始</span>
+              </button>
+              
+              <button 
+                onclick="manualVoiceTrigger()" 
+                class="w-full px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                </svg>
+                手動入力
+              </button>
+            </div>
+            
+            <!-- Current Wake Word -->
+            <div class="mt-3 px-3 py-2 bg-blue-50 rounded-lg">
+              <div class="text-xs text-gray-600 mb-1">ウェイクワード:</div>
+              <div class="text-sm font-medium text-blue-700" id="current-wake-word">Jarvis</div>
+            </div>
+          </div>
         </div>
       </aside>
       
@@ -270,6 +312,26 @@
         
         if (isMarkdown === null) {
           isMarkdown = (role === 'assistant');
+        }
+        
+        // システムメッセージの場合は特別な表示
+        if (role === 'system') {
+          const messageDiv = document.createElement('div');
+          messageDiv.className = 'message flex justify-center my-2';
+          
+          const systemCard = document.createElement('div');
+          systemCard.className = 'px-4 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700 flex items-center gap-2';
+          systemCard.innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <span>${text}</span>
+          `;
+          
+          messageDiv.appendChild(systemCard);
+          document.querySelector('#messages > div').appendChild(messageDiv);
+          messageDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+          return;
         }
         
         const messageDiv = document.createElement('div');
@@ -680,9 +742,197 @@
       
       // Enterキーで送信
         // Enterキーでの送信は無効化（送信ボタンのみで送信）
-        // Shift+Enterで改行が可能      // 初期化
+        // Shift+Enterで改行が可能      
+      
+      // ==========================================
+      // 音声アシスタント機能
+      // ==========================================
+      
+      let isWakeWordRunning = false;
+      let statusPollingInterval = null;
+      
+      // 音声アシスタント状態を更新
+      async function updateVoiceStatus() {
+        try {
+          const res = await fetch('/api/wake-word/status');
+          const data = await res.json();
+          
+          isWakeWordRunning = data.is_running;
+          const state = data.current_state;
+          
+          const statusEl = document.getElementById('voice-status');
+          const toggleBtn = document.getElementById('toggle-wake-word');
+          const toggleText = document.getElementById('toggle-wake-word-text');
+          
+          // 状態に応じて表示を更新
+          const stateConfig = {
+            'idle': {
+              text: '⚪ 待機中（ウェイクワード監視）',
+              bgColor: 'bg-gray-100 text-gray-700'
+            },
+            'wake_detected': {
+              text: '🔔 ウェイクワード検知！',
+              bgColor: 'bg-yellow-100 text-yellow-700'
+            },
+            'listening': {
+              text: '🎤 聞いています...',
+              bgColor: 'bg-blue-100 text-blue-700 animate-pulse'
+            },
+            'processing': {
+              text: '⚙️ 処理中...',
+              bgColor: 'bg-purple-100 text-purple-700'
+            },
+            'speaking': {
+              text: '🔊 話しています...',
+              bgColor: 'bg-green-100 text-green-700'
+            },
+            'error': {
+              text: '❌ エラー',
+              bgColor: 'bg-red-100 text-red-700'
+            }
+          };
+          
+          const config = stateConfig[state] || stateConfig['idle'];
+          
+          if (isWakeWordRunning) {
+            statusEl.textContent = config.text;
+            statusEl.className = `px-3 py-2 rounded-lg text-xs font-medium text-center ${config.bgColor}`;
+            
+            toggleBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 rounded-lg transition flex items-center justify-center gap-2';
+            toggleText.textContent = '常駐モード停止';
+          } else {
+            statusEl.textContent = '⭕ 停止中';
+            statusEl.className = 'px-3 py-2 rounded-lg text-xs font-medium text-center bg-gray-100 text-gray-500';
+            
+            toggleBtn.className = 'w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 rounded-lg transition flex items-center justify-center gap-2';
+            toggleText.textContent = '常駐モード開始';
+          }
+        } catch (error) {
+          console.error('Error updating voice status:', error);
+        }
+      }
+      
+      // ウェイクワード検知の開始/停止
+      async function toggleWakeWord() {
+        const toggleBtn = document.getElementById('toggle-wake-word');
+        toggleBtn.disabled = true;
+        
+        try {
+          if (isWakeWordRunning) {
+            // 停止
+            const res = await fetch('/api/wake-word/stop', { method: 'POST' });
+            const data = await res.json();
+            
+            if (data.success) {
+              // ポーリング停止
+              if (statusPollingInterval) {
+                clearInterval(statusPollingInterval);
+                statusPollingInterval = null;
+              }
+              
+              await updateVoiceStatus();
+            } else {
+              alert('停止に失敗しました: ' + (data.message || '不明なエラー'));
+            }
+          } else {
+            // 開始
+            const res = await fetch('/api/wake-word/start', { method: 'POST' });
+            const data = await res.json();
+            
+            if (data.success) {
+              // ポーリング開始（1秒ごと）
+              statusPollingInterval = setInterval(updateVoiceStatus, 1000);
+              
+              await updateVoiceStatus();
+              
+              addMessage('system', '🎤 音声アシスタントの常駐モードを開始しました。ウェイクワードを話しかけてください。', false);
+            } else {
+              alert('開始に失敗しました: ' + (data.message || '不明なエラー'));
+            }
+          }
+        } catch (error) {
+          console.error('Error toggling wake word:', error);
+          alert('エラーが発生しました: ' + error.message);
+        } finally {
+          toggleBtn.disabled = false;
+        }
+      }
+      
+      // 手動音声トリガー
+      async function manualVoiceTrigger() {
+        const text = prompt('音声として処理するテキストを入力してください:');
+        
+        if (!text || text.trim() === '') {
+          return;
+        }
+        
+        addMessage('user', text, false);
+        showTypingIndicator();
+        
+        try {
+          const res = await fetch('/api/voice/manual', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text })
+          });
+          
+          const data = await res.json();
+          
+          hideTypingIndicator();
+          
+          if (data.success) {
+            addMessage('assistant', data.response, true);
+            
+            // 音声URLがあれば再生
+            if (data.audio_url) {
+              playAudio(data.audio_url);
+            }
+          } else {
+            addMessage('assistant', 'エラー: ' + (data.error || '不明なエラー'), false);
+          }
+        } catch (error) {
+          hideTypingIndicator();
+          console.error('Error in manual voice trigger:', error);
+          addMessage('assistant', 'エラーが発生しました: ' + error.message, false);
+        }
+      }
+      
+      // 音声を再生
+      function playAudio(audioUrl) {
+        const fullUrl = audioUrl.startsWith('http') ? audioUrl : `http://localhost:5003${audioUrl}`;
+        const audio = new Audio(fullUrl);
+        
+        audio.play().catch(error => {
+          console.error('Error playing audio:', error);
+        });
+      }
+      
+      // ウェイクワード設定を取得
+      async function loadWakeWordConfig() {
+        try {
+          const res = await fetch('/api/wake-word/config');
+          const data = await res.json();
+          
+          if (data.keyword) {
+            document.getElementById('current-wake-word').textContent = data.keyword.charAt(0).toUpperCase() + data.keyword.slice(1);
+          }
+        } catch (error) {
+          console.error('Error loading wake word config:', error);
+        }
+      }
+      
+      // システムメッセージを追加（音声アシスタント用）
+      function addSystemMessage(text) {
+        addMessage('system', text, false);
+      }
+      
+      // 初期化
       loadHistory().then(() => {
         input.focus();
+        
+        // 音声アシスタント初期化
+        updateVoiceStatus();
+        loadWakeWordConfig();
       });
     </script>
   </body>
