@@ -4,7 +4,7 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 
 ## 🚀 機能
 
-### 実装済み（Phase 1 + Phase 2 完了）
+### 実装済み（Phase 1 + Phase 2 + Phase 3.1 進行中）
 - ✅ **対話モード**: LLM APIを使った自然な会話（会話履歴対応）
 - ✅ **エージェントモード**: LangChain AgentExecutorによる自律タスク実行
   - Web検索（DuckDuckGo）
@@ -15,8 +15,15 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 - ✅ **リアルタイム更新**: SSEによる進捗表示
 - ✅ **Markdown表示**: コードブロック、シンタックスハイライト対応
 - ✅ **チャットUI**: ChatGPT風の吹き出しデザイン
+- ✅ **管理画面UI**: Flowbite統一デザイン
+- ✅ **LLM設定管理**: Temperature、Max Tokens等のカスタマイズ
 - ✅ **エラーハンドリング**: 指数バックオフリトライ、構造化ログ
 - ✅ **OpenAI互換API対応**: 環境変数で柔軟に設定可能
+- 🚧 **音声機能（Phase 3.1）**:
+  - ✅ STT（音声認識）: Vosk実装
+  - ✅ TTS（音声合成）: gTTS実装
+  - 🚧 ウェイクワード検知: Porcupine統合中
+  - 🚧 音声UI: 常駐モード・手動入力
 
 ## 📦 サービス構成
 
@@ -156,10 +163,11 @@ docker compose up -d --build api-gateway
   - タスク停止・再開機能
   - アーキテクチャ簡素化（webui統合）
   
-- 📅 **Phase 3**: 音声I/O（次のステップ）
-  - Vosk STT（音声認識）
-  - Piper TTS（音声合成）
-  - 音声UI実装
+- 📅 **Phase 3**: 音声I/O（進行中）
+  - ✅ Vosk STT（音声認識）実装
+  - ✅ gTTS TTS（音声合成）実装
+  - 🚧 Porcupineウェイクワード検知統合
+  - 🚧 音声UI実装（常駐モード）
   
 - 📅 **Phase 4**: Raspberry Pi最適化・本番化
 

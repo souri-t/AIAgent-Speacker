@@ -1,2 +1,16 @@
 Flask==2.2.5
 Werkzeug==2.2.3
+
+# 音声認識・合成
+vosk==0.3.45
+gTTS==2.5.0
+pvporcupine==3.0.2
+
+# オーディオ処理
+pyaudio==0.2.14
+pydub==0.25.1
+numpy==1.24.3
+soundfile==0.12.1
+
+# ユーティリティ
+requests==2.31.0

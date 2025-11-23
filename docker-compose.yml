@@ -44,11 +44,24 @@ services:
     build: ./apps/audio_service
     depends_on:
       - redis
+      - api-gateway
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - VOSK_MODEL_PATH=/models/vosk-model-ja-0.22
+      - VOSK_SAMPLE_RATE=16000
+      - PORCUPINE_ACCESS_KEY=${PORCUPINE_ACCESS_KEY:-}
+      - PORCUPINE_KEYWORD=${PORCUPINE_KEYWORD:-jarvis}
+      - TTS_LANGUAGE=ja
+      - TTS_OUTPUT_DIR=/data/audio_output
+      - API_GATEWAY_URL=http://api-gateway:5080
     ports:
       - 5003:5003
     volumes:
+      - ./data:/data
       - ./apps:/app
-  # Optional services (audio_service, sandbox) can be added later
+    devices:
+      - /dev/snd:/dev/snd  # オーディオデバイスへのアクセス（Raspberry Pi用）
+  # Optional services (sandbox) can be added later
 volumes:
   redis-data:
   data:
