@@ -4,7 +4,7 @@
 SQLAlchemy ORMモデルを集約するモジュール。
 """
 
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Float
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 
@@ -46,3 +46,16 @@ class AgentTaskEvent(Base):
     event_type = Column(String)
     detail = Column(Text)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class LLMSettings(Base):
+    """LLMの設定を保持するモデル。"""
+
+    __tablename__ = 'llm_settings'
+    id = Column(Integer, primary_key=True, index=True)
+    temperature = Column(Float, default=1.3)
+    max_tokens = Column(Integer, default=1000)
+    top_p = Column(Float, default=1.0)
+    max_history = Column(Integer, default=25)
+    system_prompt = Column(Text, nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

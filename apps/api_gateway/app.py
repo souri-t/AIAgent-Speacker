@@ -381,6 +381,8 @@ def chat():
 
     # 添付ファイルの処理
     file_context = ""
+    attachment_info = []  # 添付ファイル情報を保存するリスト
+    
     if file_ids:
         uploaded_files = session.get('uploaded_files', [])
         for file_id in file_ids:
@@ -388,6 +390,13 @@ def chat():
             file_info = next((f for f in uploaded_files if f['file_id'] == file_id), None)
             if file_info:
                 logger.info(f"添付ファイル検出: {file_info['original_name']}")
+                
+                # 添付ファイル情報をリストに追加（UI表示用）
+                attachment_info.append({
+                    'file_id': file_info['file_id'],
+                    'name': file_info['original_name'],  # フロントエンドでは'name'を期待
+                    'size': file_info.get('size', 0)
+                })
                 
                 # ファイルの内容を読み取る（Markitdownを使用）
                 try:
@@ -414,10 +423,6 @@ def chat():
                     logger.error(f"ファイル読み取りエラー: {file_info['original_name']}, {str(e)}")
                     file_context += f"\n\n添付ファイル: {file_info['original_name']} (読み取りエラー: {str(e)})\n"
     
-    # ファイルがある場合、テキストに含める
-    if file_context:
-        text = f"{text}{file_context}"
-
     # セッションから設定を取得
     llm_settings = session.get('llm_settings', {})
     temperature = llm_settings.get('temperature', 0.7)
@@ -428,9 +433,14 @@ def chat():
     
     logger.info(f"LLM設定: temp={temperature}, max_tokens={max_tokens}, top_p={top_p}, max_history={max_history}")
 
-    # ユーザー発話を永続化
+    # ユーザー発話を永続化（元のテキストのみ、ファイル内容は含めない）
     db = SessionLocal()
-    msg = Message(session_id=session_id, role='user', text=text)
+    msg = Message(
+        session_id=session_id, 
+        role='user', 
+        text=text,  # 元のユーザーテキストのみ
+        attachments=json.dumps(attachment_info) if attachment_info else None  # 添付ファイル情報
+    )
     db.add(msg)
     db.commit()
 
@@ -459,14 +469,21 @@ def chat():
                     'content': system_prompt
                 })
             
-            for h in history:
+            for i, h in enumerate(history):
+                # 最後のユーザーメッセージ（現在のメッセージ）にファイルコンテキストを追加
+                content = h.text
+                if i == len(history) - 1 and h.role == 'user' and file_context:
+                    content = f"{h.text}{file_context}"
+                
                 messages.append({
                     'role': h.role,
-                    'content': h.text
+                    'content': content
                 })
         except Exception as e:
             logger.error(f"履歴取得エラー: {str(e)}")
-            messages = [{'role': 'user', 'content': text}]
+            # エラー時は現在のメッセージのみ（ファイルコンテキスト含む）
+            current_content = f"{text}{file_context}" if file_context else text
+            messages = [{'role': 'user', 'content': current_content}]
             if system_prompt:
                 messages.insert(0, {'role': 'system', 'content': system_prompt})
         
@@ -493,7 +510,6 @@ def chat():
     
     # トークン使用量をJSON形式で保存
     if token_info:
-        import json
         ans.token_usage = json.dumps(token_info)
     
     db.add(ans)
@@ -721,7 +737,7 @@ def retry_task(task_id):
 def sessions():
     """存在する会話IDの一覧を返すエンドポイント。
     
-    各会話の最終メッセージ日時も含めて返す。
+    各会話の最終メッセージ日時と最初のメッセージも含めて返す。
     """
     db = SessionLocal()
     # session_idごとにグループ化して最新のcreated_atを取得
@@ -731,7 +747,20 @@ def sessions():
         func.max(Message.created_at).label('last_message_at')
     ).group_by(Message.session_id).order_by(func.max(Message.created_at).desc()).all()
     
-    result = [{'session_id': r.session_id, 'last_message_at': r.last_message_at.isoformat()} for r in rows]
+    result = []
+    for r in rows:
+        # 各セッションの最初のメッセージを取得
+        first_message = db.query(Message).filter(
+            Message.session_id == r.session_id,
+            Message.role == 'user'
+        ).order_by(Message.created_at).first()
+        
+        result.append({
+            'session_id': r.session_id,
+            'last_message_at': r.last_message_at.isoformat(),
+            'first_message': first_message.text if first_message else None
+        })
+    
     db.close()
     return jsonify(result)
 
@@ -950,6 +979,69 @@ def download_task_files(task_id):
         
     except Exception as e:
         logger.error(f"ファイルダウンロード中にエラー: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+    finally:
+        db.close()
+
+
+@app.route('/api/llm/settings', methods=['GET', 'POST'])
+def llm_settings():
+    """LLM設定の取得・更新"""
+    db = SessionLocal()
+    try:
+        if request.method == 'GET':
+            # 設定を取得（なければデフォルト値を返す）
+            from shared.models import LLMSettings
+            settings = db.query(LLMSettings).first()
+            
+            if settings:
+                return jsonify({
+                    'temperature': settings.temperature,
+                    'max_tokens': settings.max_tokens,
+                    'top_p': settings.top_p,
+                    'max_history': settings.max_history,
+                    'system_prompt': settings.system_prompt or ''
+                })
+            else:
+                # デフォルト値を返す
+                return jsonify({
+                    'temperature': 1.3,
+                    'max_tokens': 1000,
+                    'top_p': 1.0,
+                    'max_history': 25,
+                    'system_prompt': ''
+                })
+        
+        elif request.method == 'POST':
+            # 設定を更新
+            from shared.models import LLMSettings
+            data = request.json
+            
+            settings = db.query(LLMSettings).first()
+            if settings:
+                # 既存の設定を更新
+                settings.temperature = data.get('temperature', 1.3)
+                settings.max_tokens = data.get('max_tokens', 1000)
+                settings.top_p = data.get('top_p', 1.0)
+                settings.max_history = data.get('max_history', 25)
+                settings.system_prompt = data.get('system_prompt', '')
+            else:
+                # 新規作成
+                settings = LLMSettings(
+                    temperature=data.get('temperature', 1.3),
+                    max_tokens=data.get('max_tokens', 1000),
+                    top_p=data.get('top_p', 1.0),
+                    max_history=data.get('max_history', 25),
+                    system_prompt=data.get('system_prompt', '')
+                )
+                db.add(settings)
+            
+            db.commit()
+            return jsonify({'status': 'success'})
+            
+    except Exception as e:
+        logger.error(f"LLM設定の処理中にエラー: {str(e)}")
+        db.rollback()
         return jsonify({'error': str(e)}), 500
     finally:
         db.close()

@@ -56,6 +56,24 @@ def migrate():
         else:
             raise
     
+    try:
+        # llm_settings テーブルを作成
+        print("Creating 'llm_settings' table...")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS llm_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                temperature REAL DEFAULT 1.3,
+                max_tokens INTEGER DEFAULT 1000,
+                top_p REAL DEFAULT 1.0,
+                max_history INTEGER DEFAULT 25,
+                system_prompt TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        print("✅ 'llm_settings' table created successfully")
+    except sqlite3.Error as e:
+        print(f"⚠️  Error creating 'llm_settings' table: {e}")
+    
     conn.commit()
     conn.close()
     print("\n✅ Migration completed successfully!")
