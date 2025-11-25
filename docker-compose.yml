@@ -36,6 +36,7 @@ services:
     volumes:
       - ./data:/data
       - ./apps:/app
+      - /var/run/docker.sock:/var/run/docker.sock  # Docker sockを共有
     dns:
       - 8.8.8.8
       - 8.8.4.4

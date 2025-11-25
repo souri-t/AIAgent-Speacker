@@ -20,12 +20,14 @@ from langchain import hub
 try:
     from tools.web_search import create_web_search_tool
     from tools.python_repl import create_python_repl_tool
+    from tools.sandbox_python import create_sandbox_python_tool
     from tools.file_tools import create_file_tools
     from tools.document_reader import create_document_reader_tool
 except ImportError:
     # モジュール名調整が必要な場合
     from agent_service.tools.web_search import create_web_search_tool
     from agent_service.tools.python_repl import create_python_repl_tool
+    from agent_service.tools.sandbox_python import create_sandbox_python_tool
     from agent_service.tools.file_tools import create_file_tools
     from agent_service.tools.document_reader import create_document_reader_tool
 
@@ -170,8 +172,9 @@ def execute_agent_task(task_id: int) -> None:
         tools.append(create_web_search_tool())
         tools.extend(create_file_tools())
         tools.append(create_document_reader_tool())
-        # Python REPLは安全性の観点から、必要に応じて有効化
-        # tools.append(create_python_repl_tool())
+        
+        # サンドボックス化されたPython実行ツールを追加
+        tools.append(create_sandbox_python_tool())
         
         event = AgentTaskEvent(
             task_id=task_id,
@@ -251,25 +254,31 @@ Thought:{agent_scratchpad}"""
             callback.close()
             return
         
-        # AGENT_WORK_DIRで作成されたファイルを検索
+        # AGENT_WORK_DIRで作成されたファイルを検索（サブディレクトリも含む）
         generated_files = []
         work_dir = os.environ.get('AGENT_WORK_DIR', '/data/agent_workspace')
         logging.info(f"ファイル検索開始: work_dir={work_dir}, task.created_at={task.created_at}, timestamp={task.created_at.timestamp()}")
         
         if os.path.exists(work_dir):
-            for filename in os.listdir(work_dir):
-                file_path = os.path.join(work_dir, filename)
-                if os.path.isfile(file_path):
-                    # ファイルサイズとタイムスタンプを確認（タスク開始後に作成されたもの）
-                    file_stat = os.stat(file_path)
-                    logging.info(f"ファイル発見: {filename}, mtime={file_stat.st_mtime}, task_time={task.created_at.timestamp()}")
-                    if file_stat.st_mtime > task.created_at.timestamp():
-                        generated_files.append({
-                            'name': filename,
-                            'path': file_path,
-                            'size': file_stat.st_size
-                        })
-                        logging.info(f"生成ファイルとして追加: {filename}")
+            # os.walk()を使用して再帰的にすべてのファイルを検索
+            for root, dirs, files in os.walk(work_dir):
+                for filename in files:
+                    file_path = os.path.join(root, filename)
+                    try:
+                        # ファイルサイズとタイムスタンプを確認（タスク開始後に作成/更新されたもの）
+                        file_stat = os.stat(file_path)
+                        logging.info(f"ファイル発見: {file_path}, mtime={file_stat.st_mtime}, task_time={task.created_at.timestamp()}")
+                        if file_stat.st_mtime > task.created_at.timestamp():
+                            # work_dirからの相対パスを計算
+                            rel_path = os.path.relpath(file_path, work_dir)
+                            generated_files.append({
+                                'name': rel_path,  # 相対パスを使用（サブディレクトリ構造を保持）
+                                'path': file_path,
+                                'size': file_stat.st_size
+                            })
+                            logging.info(f"生成ファイルとして追加: {rel_path}")
+                    except (OSError, IOError) as e:
+                        logging.warning(f"ファイル情報取得エラー {file_path}: {e}")
         else:
             logging.info(f"Work directory does not exist: {work_dir}")
         

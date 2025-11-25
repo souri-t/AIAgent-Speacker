@@ -9,3 +9,4 @@ langchain-community==0.0.38
 langchain-experimental==0.0.57
 duckduckgo-search==5.0.0
 markitdown==0.0.1a2
+docker==7.0.0

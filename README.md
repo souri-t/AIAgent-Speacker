@@ -9,7 +9,7 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
 - ✅ **エージェントモード**: LangChain AgentExecutorによる自律タスク実行
   - Web検索（DuckDuckGo）
   - ファイル読み書き
-  - Python REPL（オプション）
+  - **サンドボックス化されたPython実行（Docker分離）**
 - ✅ **会話管理**: 会話履歴の復元、会話一覧、新規作成
 - ✅ **タスク管理**: タスク一覧・詳細・停止・再開機能
 - ✅ **リアルタイム更新**: SSEによる進捗表示
@@ -32,6 +32,10 @@ Raspberry Pi上で動作するAIアシスタントのマイクロサービス実
   - ✅ MediaRecorder統合: ブラウザで音声録音
   - ✅ モード表示: サーバーモード/ブラウザモードの自動検出
   - ✅ PC・スマートフォン対応: どこからでも常駐モードが利用可能
+- ✅ **セキュアなサンドボックス実行環境（Phase 2拡張完了）**:
+  - ✅ Dockerコンテナ分離: ホストシステムを保護
+  - ✅ ネットワーク隔離: 外部アクセス不可
+  - ✅ リソース制限: メモリ256MB、CPU50%、タイムアウト30秒
 
 ## 📦 サービス構成
 
@@ -190,8 +194,10 @@ docker compose up -d --build api-gateway
    - `/data/agent_workspace`内で安全に実行
    - メモ保存、データ管理に活用
    
-3. **Python REPL**: 簡単な計算やスクリプト実行
-   - 数学計算、データ処理など
+3. **サンドボックスPython実行**: 分離されたDockerコンテナでコード実行
+   - 数値計算、データ処理、アルゴリズム実装
+   - ネットワーク隔離、リソース制限で安全に実行
+   - メモリ256MB、CPU50%、タイムアウト30秒の制限
 
 ### 使用例
 ```
@@ -204,7 +210,7 @@ docker compose up -d --build api-gateway
 → ファイル書き込みツールでファイル作成
 
 「Pythonで1から100までの合計を計算して」
-→ Python REPLで計算実行して結果を表示
+→ サンドボックスPython実行で安全に計算
 ```
 
 ### タスク管理機能
@@ -222,6 +228,7 @@ docker compose up -d --build api-gateway
 - **[TROUBLESHOOTING_DNS.md](docs/TROUBLESHOOTING_DNS.md)**: DNS解決エラーのトラブルシューティング
 - **[BROWSER_WAKE_WORD.md](docs/BROWSER_WAKE_WORD.md)**: ブラウザベースのウェイクワード検出（Phase 3.5）
 - **[WEB_VOICE_ALTERNATIVE.md](docs/WEB_VOICE_ALTERNATIVE.md)**: Web環境での音声機能の実装オプション
+- **[SANDBOX.md](docs/SANDBOX.md)**: サンドボックス実行環境の仕様とセキュリティ
 
 ## �📝 注意事項
 

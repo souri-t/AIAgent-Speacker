@@ -220,7 +220,38 @@ def tasks_page():
 @app.route('/task/<int:task_id>')
 def task_detail_page(task_id):
     """タスク詳細画面を返すビュー関数。"""
-    return render_template('task_detail.html')
+    db = SessionLocal()
+    try:
+        task = db.query(AgentTask).get(task_id)
+        if not task:
+            db.close()
+            return "Task not found", 404
+        
+        # 生成ファイル情報を解析
+        generated_files_list = None
+        if task.generated_files:
+            try:
+                generated_files_list = json.loads(task.generated_files)
+            except:
+                pass
+        
+        # タスクデータを辞書に変換
+        task_dict = {
+            'id': task.id,
+            'status': task.status,
+            'prompt': task.prompt,
+            'result': task.result,
+            'created_at': task.created_at.isoformat() if task.created_at else None,
+            'session_id': task.session_id,
+            'generated_files': task.generated_files
+        }
+        
+        db.close()
+        return render_template('task_detail.html', task=task_dict, generated_files=generated_files_list)
+    except Exception as e:
+        db.close()
+        logger.error(f"Error loading task {task_id}: {e}")
+        return f"Error loading task: {e}", 500
 
 @app.route('/settings')
 def settings_page():
